@@ -322,18 +322,35 @@ with tab_itinerary:
     )
     days = 1 if day_option == "one_day" else 2
 
+    # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
+    itinerary_df = df
+    itinerary_city = None
+    if len(selected_cities) == 0:
+        st.warning("请先在左侧侧边栏选择 1 个城市，再生成出行计划（本数据集仅包含同城景点流动）。")
+        itinerary_df = df.iloc[0:0].copy()
+    elif len(selected_cities) > 1:
+        itinerary_city = st.selectbox("选择要生成行程的城市（从已勾选城市中选择）", options=selected_cities, index=0)
+        itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
+    else:
+        itinerary_city = selected_cities[0]
+        itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
+
     # 基本可行性检查
     valid_spot_count_it = (
-        pd.concat([df["start_spot"], df["end_spot"]]).nunique() if not df.empty else 0
+        pd.concat([itinerary_df["start_spot"], itinerary_df["end_spot"]]).nunique() if not itinerary_df.empty else 0
     )
-    if df.empty or valid_spot_count_it < 2:
+    if len(selected_cities) == 0:
+        pass
+    elif itinerary_df.empty or valid_spot_count_it < 2:
         st.warning(
             "筛选后数据过少（有效景点不足 2 个），无法生成行程。"
             "请放宽城市、季节或同行类型筛选条件。"
         )
     else:
+        if itinerary_city:
+            st.caption(f"当前生成城市：{itinerary_city}")
         try:
-            plan = generate_itinerary(df, days=days)
+            plan = generate_itinerary(itinerary_df, days=days)
         except Exception as exc:
             st.error(f"行程生成失败：{exc}")
             plan = {"ok": False, "message": "行程生成失败，请稍后重试或调整筛选条件。", "spots": pd.DataFrame()}
@@ -378,6 +395,26 @@ with tab_itinerary:
             st.caption(
                 "推荐理由说明：“高热度”表示该景点在当前筛选网络中的流入/流出总量位居前列；"
                 "“网络枢纽”表示该景点中介中心性较高，在游客流动路径中承担连接作用。"
+            )
+
+            # 导出行程 CSV
+            export_df = spots_plan.rename(columns={
+                "day": "天数",
+                "order": "游览顺序",
+                "spot": "景点",
+                "city": "城市",
+                "reason": "推荐理由",
+                "heat": "景点热度",
+                "betweenness": "中介中心性",
+                "from_prev_weight": "与上一站流动权重",
+            })
+            csv_bytes = export_df.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig")
+            file_city = str(itinerary_city or "全部城市")
+            st.download_button(
+                label="下载行程 CSV",
+                data=csv_bytes,
+                file_name=f"itinerary_{file_city}_{days}day.csv",
+                mime="text/csv",
             )
 
 # ---------------------------------------------------------------------------
