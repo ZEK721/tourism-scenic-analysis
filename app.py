@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.analysis import compute_degree_centrality, compute_spot_heat  # noqa: E402
+from src.analysis import compute_degree_centrality, compute_spot_heat, generate_itinerary  # noqa: E402
 from src.config import (  # noqa: E402
     ALL_VALUE,
     DEFAULT_NETWORK_NODES,
@@ -181,11 +181,12 @@ centrality_df = compute_degree_centrality(df)
 # ---------------------------------------------------------------------------
 # Tab 布局
 # ---------------------------------------------------------------------------
-tab_overview, tab_network, tab_heat, tab_centrality = st.tabs([
+tab_overview, tab_network, tab_heat, tab_centrality, tab_itinerary = st.tabs([
     "📋 数据概览",
     "🕸️ 游客流动网络图",
     "🔥 景点热度排名",
     "📐 节点中心性分析",
+    "🧳 自动出行计划",
 ])
 
 # ============================ Tab1：数据概览 ============================
@@ -299,6 +300,85 @@ with tab_centrality:
         centrality_fig = build_centrality_bar_figure(centrality_df, top_n=DEFAULT_TOP_N)
         if centrality_fig is not None:
             st.plotly_chart(centrality_fig, width="stretch")
+
+
+# ======================== Tab5：自动出行计划 =========================
+with tab_itinerary:
+    st.subheader("自动出行计划")
+    st.caption(
+        "基于当前筛选后的游客流动子网络，综合景点热度与中介中心性挑选高价值节点，"
+        "并沿历史流动边（优先高流量路径）拼接游览顺序。"
+    )
+    st.info(
+        "说明：本行程基于历史游客流动网络生成，仅反映游客偏好路径，"
+        "不包含地理位置、开放时间、门票信息。"
+    )
+
+    day_option = st.radio(
+        "选择行程天数",
+        options=["one_day", "two_day"],
+        format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
+        horizontal=True,
+    )
+    days = 1 if day_option == "one_day" else 2
+
+    # 基本可行性检查
+    valid_spot_count_it = (
+        pd.concat([df["start_spot"], df["end_spot"]]).nunique() if not df.empty else 0
+    )
+    if df.empty or valid_spot_count_it < 2:
+        st.warning(
+            "筛选后数据过少（有效景点不足 2 个），无法生成行程。"
+            "请放宽城市、季节或同行类型筛选条件。"
+        )
+    else:
+        try:
+            plan = generate_itinerary(df, days=days)
+        except Exception as exc:
+            st.error(f"行程生成失败：{exc}")
+            plan = {"ok": False, "message": "行程生成失败，请稍后重试或调整筛选条件。", "spots": pd.DataFrame()}
+
+        if not plan.get("ok"):
+            st.warning(plan.get("message", "当前筛选条件下无法生成行程，请调整筛选条件。"))
+        else:
+            spots_plan = plan["spots"].copy()
+            summary = plan.get("summary", {})
+            c1, c2, c3 = st.columns(3)
+            c1.metric("行程景点数", f"{summary.get('spot_count', len(spots_plan))}")
+            c2.metric("覆盖天数", f"{days} 天")
+            c3.metric("景点累计热度", f"{summary.get('total_heat', 0):,}")
+
+            # 分天展示
+            for day_no in sorted(spots_plan["day"].unique()):
+                day_df = spots_plan[spots_plan["day"] == day_no].copy()
+                day_label = "Day 1" if day_no == 1 else "Day 2"
+                st.markdown(f"#### {day_label} 推荐路线")
+                route_text = " → ".join(day_df["spot"].astype(str).tolist())
+                st.success(f"游览顺序：{route_text}")
+
+                show_df = day_df[["order", "spot", "city", "reason", "heat", "betweenness"]].rename(columns={
+                    "order": "游览顺序",
+                    "spot": "景点",
+                    "city": "城市",
+                    "reason": "推荐理由",
+                    "heat": "景点热度",
+                    "betweenness": "中介中心性",
+                })
+                st.dataframe(
+                    show_df,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "游览顺序": st.column_config.NumberColumn(width="small"),
+                        "景点热度": st.column_config.NumberColumn(format="%d"),
+                        "中介中心性": st.column_config.NumberColumn(format="%.4f"),
+                    },
+                )
+
+            st.caption(
+                "推荐理由说明：“高热度”表示该景点在当前筛选网络中的流入/流出总量位居前列；"
+                "“网络枢纽”表示该景点中介中心性较高，在游客流动路径中承担连接作用。"
+            )
 
 # ---------------------------------------------------------------------------
 # 页脚
