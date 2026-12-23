@@ -5,6 +5,8 @@
 所有异常都在此层转换为带有中文提示的 DataLoadError，方便界面层友好展示。
 """
 
+from __future__ import annotations
+
 from functools import lru_cache
 from pathlib import Path
 

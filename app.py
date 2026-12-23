@@ -36,13 +36,19 @@ from src.data_loader import (  # noqa: E402
     get_available_cities,
     load_flow_data,
 )
-from src.visualization import (  # noqa: E402
-    build_betweenness_bar_figure,
-    build_centrality_bar_figure,
-    build_flow_network_figure,
-    build_heat_bar_figure,
-    build_route_network_figure,
-)
+try:
+    from src.visualization import (  # noqa: E402
+        build_betweenness_bar_figure,
+        build_centrality_bar_figure,
+        build_flow_network_figure,
+        build_heat_bar_figure,
+        build_route_network_figure,
+    )
+except Exception as _import_err:
+    import traceback as _traceback
+    st.error(f"visualization 导入失败：{_import_err}")
+    st.code(_traceback.format_exc())
+    st.stop()
 
 # ---------------------------------------------------------------------------
 # 页面基础配置

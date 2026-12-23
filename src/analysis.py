@@ -6,6 +6,8 @@
 所有函数对空数据均返回带标准列的空表，避免上游缺数据时崩溃。
 """
 
+from __future__ import annotations
+
 import networkx as nx
 import numpy as np
 import pandas as pd

@@ -9,6 +9,8 @@
 所有图表统一配置中文字体与简洁白色风格，保证中文正常显示。
 """
 
+from __future__ import annotations
+
 import networkx as nx
 import numpy as np
 import plotly.graph_objects as go
