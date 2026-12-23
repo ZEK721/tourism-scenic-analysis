@@ -145,6 +145,7 @@ with st.sidebar:
         default=[],
         help="不选择表示全部城市；支持输入关键词搜索。",
     )
+    st.caption("说明：城市筛选决定分析范围；行程生成功能建议选择 1 个城市。")
     st.caption(f"共 {len(city_options)} 个城市可选，不选表示全部城市。")
 
     season = st.selectbox(
@@ -152,14 +153,18 @@ with st.sidebar:
         options=SEASON_OPTIONS,
         index=0,
         format_func=lambda value: f"{value}（{SEASON_LABELS.get(value, value)}）",
+        help="按出发季节筛选游客流动数据；all 表示使用完整网络数据。",
     )
+    st.caption("说明：季节反映出行时间维度，不同季节热门景点和流动路径可能不同。")
 
     partner_type = st.selectbox(
         "同行类型",
         options=PARTNER_OPTIONS,
         index=0,
         format_func=lambda value: f"{value}（{PARTNER_LABELS.get(value, value)}）",
+        help="按同行人群筛选；all 表示使用完整网络数据。",
     )
+    st.caption("说明：同行类型反映出行人群差异（独自/家庭/朋友），可用于观察不同人群偏好。")
 
     st.divider()
     if season != ALL_VALUE and partner_type != ALL_VALUE:
@@ -217,16 +222,16 @@ with tab_overview:
     )
     total_weight = int(df["weight"].sum()) if not df.empty else 0
     avg_weight = float(df["weight"].mean()) if not df.empty else 0.0
-    col_records.metric("总流动记录数", f"{total_records:,}")
-    col_spots.metric("涉及景点数量", f"{spot_count:,}")
-    col_flow.metric("总流动权重", f"{total_weight:,}")
-    col_avg.metric("平均边权重", f"{avg_weight:.2f}")
+    col_records.metric("总流动记录数", f"{total_records:,}", help="当前筛选条件下的景点流动边记录条数。")
+    col_spots.metric("涉及景点数量", f"{spot_count:,}", help="当前筛选结果中出现过的景点总数（起点+终点去重）。")
+    col_flow.metric("总流动权重", f"{total_weight:,}", help="所有流动记录的权重总和，可理解为总体流动热度。")
+    col_avg.metric("平均边权重", f"{avg_weight:.2f}", help="每条流动记录的平均权重，反映单条路径的平均热度。")
 
     if df.empty:
         st.warning("当前筛选条件下没有数据，请调整侧边栏筛选条件。")
     else:
         st.markdown("#### 数据预览")
-        st.caption(f"仅展示前 {min(200, total_records)} 条记录，共 {total_records:,} 条。")
+        st.caption(f"仅展示前 {min(200, total_records)} 条记录，共 {total_records:,} 条。字段说明：起点/终点为同城景点，流动权重为历史游客转移次数。")
         st.dataframe(
             flow_preview(df),
             width="stretch",
@@ -256,9 +261,9 @@ with tab_network:
         c1, c2, c3 = st.columns(3)
         min_weight = int(df["weight"].min()) if not df.empty else 1
         max_weight = int(df["weight"].max()) if not df.empty else 1
-        weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1)
-        top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10)
-        top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5)
+        weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1, help="过滤掉权重小于该值的流动边，减少弱连接噪声。")
+        top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10, help="只保留权重最高的前 N 条边，避免网络图过于拥挤。")
+        top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5, help="只展示热度最高的前 N 个景点节点，提高可读性。")
 
         filtered_network_df = df[df["weight"] >= weight_threshold].copy()
         if not filtered_network_df.empty:
@@ -313,7 +318,9 @@ with tab_centrality:
     )
 
     metric_type = st.radio("选择中心性指标", options=["degree", "betweenness"], horizontal=True,
-                           format_func=lambda x: "度中心性（连接广度）" if x == "degree" else "中介中心性（桥梁枢纽）")
+                           format_func=lambda x: "度中心性（连接广度）" if x == "degree" else "中介中心性（桥梁枢纽）",
+                           help="度中心性看连接数量；中介中心性看是否处于游客流动路径的关键中转位置。")
+    st.caption("说明：度中心性高=连接景点多；中介中心性高=更像“必经枢纽”。")
 
     if metric_type == "degree":
         if centrality_df.empty:
@@ -375,7 +382,9 @@ with tab_itinerary:
         options=["one_day", "two_day"],
         format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
         horizontal=True,
+        help="一日游适合快速打卡核心景点；两日游会在更大范围内串联高价值景点。",
     )
+    st.caption("说明：系统会综合景点热度与中介中心性选点，并沿历史高流量路径安排顺序。")
     days = 1 if day_option == "one_day" else 2
 
     # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
@@ -417,9 +426,9 @@ with tab_itinerary:
             spots_plan = plan["spots"].copy()
             summary = plan.get("summary", {})
             c1, c2, c3 = st.columns(3)
-            c1.metric("行程景点数", f"{summary.get('spot_count', len(spots_plan))}")
-            c2.metric("覆盖天数", f"{days} 天")
-            c3.metric("景点累计热度", f"{summary.get('total_heat', 0):,}")
+            c1.metric("行程景点数", f"{summary.get('spot_count', len(spots_plan))}", help="本次行程包含的景点总数。")
+            c2.metric("覆盖天数", f"{days} 天", help="一日游/两日游的行程天数。")
+            c3.metric("景点累计热度", f"{summary.get('total_heat', 0):,}", help="行程中所有景点热度之和，反映整体热度水平。")
 
             # 分天展示
             for day_no in sorted(spots_plan["day"].unique()):
@@ -481,6 +490,7 @@ with tab_itinerary:
                 data=csv_bytes,
                 file_name=f"itinerary_{file_city}_{days}day.csv",
                 mime="text/csv",
+                help="导出当前行程表，便于写入报告或进一步编辑。",
             )
 
 # ---------------------------------------------------------------------------
