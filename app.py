@@ -16,7 +16,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.analysis import compute_degree_centrality, compute_spot_heat, generate_itinerary  # noqa: E402
+from src.analysis import (
+    compute_betweenness_centrality,
+    compute_degree_centrality,
+    compute_spot_heat,
+    generate_itinerary,
+)  # noqa: E402
 from src.config import (  # noqa: E402
     ALL_VALUE,
     DEFAULT_NETWORK_NODES,
@@ -32,9 +37,11 @@ from src.data_loader import (  # noqa: E402
     load_flow_data,
 )
 from src.visualization import (  # noqa: E402
+    build_betweenness_bar_figure,
     build_centrality_bar_figure,
     build_flow_network_figure,
     build_heat_bar_figure,
+    build_route_network_figure,
 )
 
 # ---------------------------------------------------------------------------
@@ -149,10 +156,14 @@ with st.sidebar:
     )
 
     st.divider()
-    st.caption(
-        "说明：原始数据按季节、同行类型分别统计，两者不支持交叉筛选；"
-        "若同时选择具体值，将优先按季节筛选。"
-    )
+    if season != ALL_VALUE and partner_type != ALL_VALUE:
+        st.warning("季节和同行类型不能同时交叉筛选：当前将优先按季节筛选，同行类型选择将被忽略。")
+    elif season != ALL_VALUE:
+        st.caption("提示：已按具体季节筛选；如需按同行类型筛选，请将季节切回 all。")
+    elif partner_type != ALL_VALUE:
+        st.caption("提示：已按同行类型筛选；如需按季节筛选，请将同行类型切回 all。")
+    else:
+        st.caption("说明：原始数据按季节、同行类型分别统计，两者不支持交叉筛选；若同时选择具体值，将优先按季节筛选。")
 
 # ---------------------------------------------------------------------------
 # 按筛选条件取数
@@ -193,13 +204,17 @@ tab_overview, tab_network, tab_heat, tab_centrality, tab_itinerary = st.tabs([
 with tab_overview:
     st.subheader("数据概览")
 
-    col_records, col_spots = st.columns(2)
+    col_records, col_spots, col_flow, col_avg = st.columns(4)
     total_records = len(df)
     spot_count = (
         pd.concat([df["start_spot"], df["end_spot"]]).nunique() if not df.empty else 0
     )
+    total_weight = int(df["weight"].sum()) if not df.empty else 0
+    avg_weight = float(df["weight"].mean()) if not df.empty else 0.0
     col_records.metric("总流动记录数", f"{total_records:,}")
     col_spots.metric("涉及景点数量", f"{spot_count:,}")
+    col_flow.metric("总流动权重", f"{total_weight:,}")
+    col_avg.metric("平均边权重", f"{avg_weight:.2f}")
 
     if df.empty:
         st.warning("当前筛选条件下没有数据，请调整侧边栏筛选条件。")
@@ -232,18 +247,29 @@ with tab_network:
             "请放宽城市、季节或同行类型筛选条件。"
         )
     else:
-        network_fig = build_flow_network_figure(df, top_n=DEFAULT_NETWORK_NODES)
+        c1, c2, c3 = st.columns(3)
+        min_weight = int(df["weight"].min()) if not df.empty else 1
+        max_weight = int(df["weight"].max()) if not df.empty else 1
+        weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1)
+        top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10)
+        top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5)
+
+        filtered_network_df = df[df["weight"] >= weight_threshold].copy()
+        if not filtered_network_df.empty:
+            filtered_network_df = filtered_network_df.nlargest(top_edges, "weight")
+
+        net_nodes = pd.concat([filtered_network_df["start_spot"], filtered_network_df["end_spot"]]).nunique() if not filtered_network_df.empty else 0
+        st.caption(f"当前网络：{len(filtered_network_df):,} 条边，{net_nodes:,} 个节点（过滤后）")
+
+        network_fig = build_flow_network_figure(filtered_network_df, top_n=top_nodes)
         if network_fig is None:
             st.warning(
                 "筛选后没有可用的景点间流动关系，无法绘制网络图。"
-                "请尝试增加城市范围或切换季节 / 同行类型。"
+                "请尝试降低最小流动权重、增加边数上限，或调整筛选条件。"
             )
         else:
             st.plotly_chart(network_fig, width="stretch")
-            st.caption(
-                f"参与绘图的流动记录：{len(df):,} 条；"
-                "节点大小与颜色深浅表示景点热度，悬浮连线中点可查看方向与权重。"
-            )
+            st.caption("节点大小与颜色深浅表示景点热度；悬浮连线中点可查看方向与权重。")
 
 # ========================= Tab3：景点热度排名 ==========================
 with tab_heat:
@@ -276,30 +302,54 @@ with tab_heat:
 with tab_centrality:
     st.subheader("节点中心性分析")
     st.caption(
-        "基于 networkx 构建有向图，度中心性 =（入度 + 出度）/（节点总数 - 1），"
-        "数值越高说明该景点与其他景点的连接越广泛。"
+        "基于 networkx 构建有向图：度中心性反映连接广度，中介中心性反映“桥梁/中转”作用。"
+        "行程推荐会同时参考热度与中介中心性。"
     )
 
-    if centrality_df.empty:
-        st.warning("当前筛选条件下没有可计算中心性的节点，请调整筛选条件。")
-    else:
-        st.markdown("#### 中心性排名表")
-        st.caption(f"共 {len(centrality_df):,} 个节点，最多展示前 200 条。")
-        st.dataframe(
-            centrality_table(centrality_df),
-            width="stretch",
-            hide_index=True,
-            height=420,
-            column_config={
-                "排名": st.column_config.NumberColumn(width="small"),
-                "度数（入度+出度）": st.column_config.NumberColumn(format="%d"),
-                "度中心性": st.column_config.NumberColumn(format="%.4f"),
-            },
-        )
+    metric_type = st.radio("选择中心性指标", options=["degree", "betweenness"], horizontal=True,
+                           format_func=lambda x: "度中心性（连接广度）" if x == "degree" else "中介中心性（桥梁枢纽）")
 
-        centrality_fig = build_centrality_bar_figure(centrality_df, top_n=DEFAULT_TOP_N)
-        if centrality_fig is not None:
-            st.plotly_chart(centrality_fig, width="stretch")
+    if metric_type == "degree":
+        if centrality_df.empty:
+            st.warning("当前筛选条件下没有可计算中心性的节点，请调整筛选条件。")
+        else:
+            st.markdown("#### 度中心性排名表")
+            st.caption(f"共 {len(centrality_df):,} 个节点，最多展示前 200 条。")
+            st.dataframe(
+                centrality_table(centrality_df),
+                width="stretch",
+                hide_index=True,
+                height=420,
+                column_config={
+                    "排名": st.column_config.NumberColumn(width="small"),
+                    "度数（入度+出度）": st.column_config.NumberColumn(format="%d"),
+                    "度中心性": st.column_config.NumberColumn(format="%.4f"),
+                },
+            )
+            centrality_fig = build_centrality_bar_figure(centrality_df, top_n=DEFAULT_TOP_N)
+            if centrality_fig is not None:
+                st.plotly_chart(centrality_fig, width="stretch")
+    else:
+        bet_df = compute_betweenness_centrality(df)
+        if bet_df.empty:
+            st.warning("当前筛选条件下没有可计算中介中心性的节点，请调整筛选条件。")
+        else:
+            st.markdown("#### 中介中心性排名表")
+            st.caption(f"共 {len(bet_df):,} 个节点，最多展示前 200 条。")
+            bet_show = bet_df.head(200).rename(columns={"rank": "排名", "spot": "景点", "city": "城市", "betweenness": "中介中心性"})
+            st.dataframe(
+                bet_show,
+                width="stretch",
+                hide_index=True,
+                height=420,
+                column_config={
+                    "排名": st.column_config.NumberColumn(width="small"),
+                    "中介中心性": st.column_config.NumberColumn(format="%.4f"),
+                },
+            )
+            bet_fig = build_betweenness_bar_figure(bet_df, top_n=DEFAULT_TOP_N)
+            if bet_fig is not None:
+                st.plotly_chart(bet_fig, width="stretch")
 
 
 # ======================== Tab5：自动出行计划 =========================
@@ -396,6 +446,16 @@ with tab_itinerary:
                 "推荐理由说明：“高热度”表示该景点在当前筛选网络中的流入/流出总量位居前列；"
                 "“网络枢纽”表示该景点中介中心性较高，在游客流动路径中承担连接作用。"
             )
+
+            # 路线可视化
+            st.markdown("#### 路线网络可视化")
+            route_spots = spots_plan["spot"].astype(str).tolist()
+            route_fig = build_route_network_figure(itinerary_df, route_spots, title=f"{itinerary_city} 行程路线网络图")
+            if route_fig is None:
+                st.info("当前数据不足，无法绘制路线网络图。")
+            else:
+                st.plotly_chart(route_fig, width="stretch")
+                st.caption("橙色高亮为推荐路线及顺序，浅蓝色为同城背景网络节点。")
 
             # 导出行程 CSV
             export_df = spots_plan.rename(columns={

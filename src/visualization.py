@@ -325,3 +325,133 @@ def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go
     fig.update_xaxes(title_text="度中心性", gridcolor="#eeeeee")
     fig.update_yaxes(title_text="", automargin=True)
     return fig
+
+
+def build_betweenness_bar_figure(bet_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | None:
+    """绘制节点中介中心性排名横向柱状图。"""
+    if bet_df is None or bet_df.empty:
+        return None
+    data = bet_df.nlargest(top_n, "betweenness").sort_values("betweenness")
+    fig = go.Figure(
+        go.Bar(
+            x=data["betweenness"],
+            y=data["spot"],
+            orientation="h",
+            marker=dict(
+                color=data["betweenness"],
+                colorscale="Purples",
+                showscale=False,
+                line=dict(color="rgba(0,0,0,0.15)", width=0.5),
+            ),
+            text=[f"{value:.4f}" for value in data["betweenness"]],
+            textposition="outside",
+            cliponaxis=False,
+            customdata=data[["city"]].to_numpy(),
+            hovertemplate=(
+                "景点：%{y}<br>"
+                "城市：%{customdata[0]}<br>"
+                "中介中心性：%{x:.4f}"
+                "<extra></extra>"
+            ),
+        )
+    )
+    height = max(420, 26 * len(data) + 120)
+    _apply_base_layout(fig, f"节点中介中心性排名 TOP {len(data)}", height)
+    fig.update_layout(bargap=0.3, margin=dict(l=10, r=90, t=60, b=40))
+    fig.update_xaxes(title_text="中介中心性", gridcolor="#eeeeee")
+    fig.update_yaxes(title_text="", automargin=True)
+    return fig
+
+
+def build_route_network_figure(df, route: list[str], title: str = "行程路线网络图") -> go.Figure | None:
+    """在子网络中高亮显示推荐行程路线（按顺序）。"""
+    if df is None or df.empty or not route or len(route) < 2:
+        return None
+
+    heat = compute_spot_heat(df)
+    if heat.empty:
+        return None
+    spot_heat = (
+        heat.groupby("spot", as_index=False)
+        .agg(total_weight=("total_weight", "sum"), city=("city", lambda v: "、".join(sorted(set(v)))))
+    )
+    route_unique = list(dict.fromkeys([str(x) for x in route]))
+    top_bg = spot_heat[~spot_heat["spot"].isin(route_unique)].nlargest(20, "total_weight")["spot"].tolist()
+    selected = list(dict.fromkeys(route_unique + top_bg))
+    selected_set = set(selected)
+
+    edges = df[df[COL_START_SPOT].isin(selected_set) & df[COL_END_SPOT].isin(selected_set)].copy()
+    edges = edges.groupby([COL_START_SPOT, COL_END_SPOT], as_index=False)[COL_WEIGHT].sum()
+    graph = nx.DiGraph()
+    for s_node, t_node, w in edges.itertuples(index=False):
+        if s_node == t_node:
+            continue
+        graph.add_edge(str(s_node), str(t_node), weight=float(w))
+    for n in selected:
+        graph.add_node(n)
+    if graph.number_of_nodes() < 2:
+        return None
+
+    pos = nx.spring_layout(graph, seed=NETWORK_LAYOUT_SEED, k=1.8 / np.sqrt(max(graph.number_of_nodes(), 1)), iterations=100, weight="weight")
+    nodes = list(graph.nodes())
+    coords = np.array([pos[n] for n in nodes], dtype=float)
+    coords -= coords.mean(axis=0)
+    span = float(np.ptp(coords, axis=0).max()) if len(coords) > 1 else 0.0
+    if span <= 1e-9:
+        ang = np.linspace(0, 2 * np.pi, len(nodes), endpoint=False)
+        coords = np.column_stack([np.cos(ang), np.sin(ang)])
+    else:
+        coords = coords / span * 2
+    pmap = {n: coords[i] for i, n in enumerate(nodes)}
+
+    fig = go.Figure()
+    # 背景边
+    bx, by = [], []
+    for u, v in graph.edges():
+        x0, y0 = pmap[u]; x1, y1 = pmap[v]
+        bx += [x0, x1, None]; by += [y0, y1, None]
+    fig.add_trace(go.Scatter(x=bx, y=by, mode="lines", line=dict(color="rgba(180,180,190,0.35)", width=1), hoverinfo="skip", showlegend=False, name="背景流动"))
+
+    # 路线边（高亮）
+    rx, ry, rtext, rmid_x, rmid_y = [], [], [], [], []
+    for i in range(len(route_unique) - 1):
+        a, b = route_unique[i], route_unique[i + 1]
+        if graph.has_edge(a, b):
+            w = graph.edges[a, b].get("weight", 0)
+            label = f"第{i+1}站 → 第{i+2}站：{a} → {b}<br>历史流动权重：{int(w)}"
+        elif graph.has_edge(b, a):
+            w = graph.edges[b, a].get("weight", 0)
+            label = f"第{i+1}站 → 第{i+2}站：{a} → {b}<br>（反向边权重：{int(w)}）"
+        else:
+            label = f"第{i+1}站 → 第{i+2}站：{a} → {b}<br>无直接流动边（按综合价值衔接）"
+        if a in pmap and b in pmap:
+            x0, y0 = pmap[a]; x1, y1 = pmap[b]
+            rx += [x0, x1, None]; ry += [y0, y1, None]
+            rmid_x.append((x0 + x1) / 2); rmid_y.append((y0 + y1) / 2); rtext.append(label)
+    fig.add_trace(go.Scatter(x=rx, y=ry, mode="lines", line=dict(color="#ff6b35", width=3), hoverinfo="skip", name="推荐路线"))
+    if rmid_x:
+        fig.add_trace(go.Scatter(x=rmid_x, y=rmid_y, mode="markers", marker=dict(size=8, color="#ff6b35"), text=rtext, hovertemplate="%{text}<extra></extra>", name="路线顺序"))
+
+    # 节点
+    info = spot_heat.set_index("spot")["total_weight"].to_dict() if not spot_heat.empty else {}
+    node_x, node_y, node_text, node_color, node_size, custom = [], [], [], [], [], []
+    for n in nodes:
+        x, y = pmap[n]
+        node_x.append(x); node_y.append(y); node_text.append(n)
+        in_route = n in route_unique
+        node_color.append("#ff6b35" if in_route else "#7aa6c2")
+        node_size.append(22 if in_route else 10)
+        order = route_unique.index(n) + 1 if in_route else "-"
+        custom.append([order, int(info.get(n, 0)), "路线景点" if in_route else "背景景点"])
+    fig.add_trace(go.Scatter(
+        x=node_x, y=node_y, mode="markers+text", text=node_text, textposition="top center",
+        marker=dict(size=node_size, color=node_color, line=dict(color="white", width=1)),
+        customdata=custom,
+        hovertemplate="<b>%{text}</b><br>顺序：%{customdata[0]}<br>热度：%{customdata[1]}<br>类型：%{customdata[2]}<extra></extra>",
+        showlegend=False,
+    ))
+
+    _apply_base_layout(fig, title, 620)
+    fig.update_layout(showlegend=True, legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
+    fig.update_xaxes(visible=False); fig.update_yaxes(visible=False, scaleanchor="x", scaleratio=1)
+    return fig
