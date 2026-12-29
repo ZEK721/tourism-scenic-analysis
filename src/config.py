@@ -79,21 +79,33 @@ DEFAULT_NETWORK_NODES = 40
 DEFAULT_TOP_N = 20
 # 网络图布局随机种子，保证每次布局稳定可复现
 NETWORK_LAYOUT_SEED = 42
-# 图表统一中文字体（优先使用系统自带中文字体）
-CHINESE_FONT_FAMILY = "Microsoft YaHei, SimHei, PingFang SC, WenQuanYi Micro Hei, Arial, sans-serif"
+# 图表统一字体（英文/数字优先 Inter，中文优先思源黑体 / Microsoft YaHei）
+CHINESE_FONT_FAMILY = (
+    "Inter, Source Han Sans SC, Noto Sans CJK SC, 思源黑体, "
+    "Microsoft YaHei, PingFang SC, sans-serif"
+)
 
 # ---------------------------------------------------------------------------
-# 页面与图表统一配色（深海青 + 暖珊瑚，营造“文旅地图”视觉风格）
+# 页面与图表统一配色（低饱和深青 + 暖灰 + 少量金色，学术风格）
 # ---------------------------------------------------------------------------
-PRIMARY_COLOR = "#0f4c5c"     # 主色：深海青
-PRIMARY_LIGHT = "#1d7a8c"     # 辅助青色
-ACCENT_COLOR = "#f26b4e"      # 强调色：暖珊瑚
-TEXT_COLOR = "#334856"        # 图表正文颜色
-GRID_COLOR = "#e8eff3"        # 图表网格线颜色
+TITLE_COLOR = "#1F3A3D"       # 标题与深色强调
+PRIMARY_COLOR = "#2F5D62"     # 主色：低饱和深青
+ACCENT_COLOR = "#C9A86A"      # 强调色：暖金
+NODE_COLOR = "#2F5D62"        # 网络图普通节点
+HIGH_HEAT_NODE_COLOR = "#C9A86A"  # 网络图高热度节点
+EDGE_COLOR = "#8A9A9B"        # 网络图连线颜色
+TEXT_COLOR = "#666666"        # 坐标轴及次要文字
+GRID_COLOR = "#E5E1D8"        # 网格线与边框
+BACKGROUND_COLOR = "#FFFFFF"  # 图表背景
 
-# 热度图配色（暖色系：浅杏 → 珊瑚橙）
-HEAT_COLORSCALE = [[0.0, "#fde9dc"], [0.5, "#f6a172"], [1.0, "#e85d3f"]]
-# 度中心性配色（青色系）
-DEGREE_COLORSCALE = [[0.0, "#dff1f4"], [0.5, "#6cb7c5"], [1.0, "#0f6b7d"]]
-# 中介中心性配色（紫色系）
-BETWEENNESS_COLORSCALE = [[0.0, "#ece6f8"], [0.5, "#a58cd6"], [1.0, "#5c4697"]]
+# 热度图配色（低饱和连续色：深青 → 暖金）
+HEAT_COLORSCALE = [
+    [0.0, "#2F5D62"],
+    [0.45, "#6E8E8C"],
+    [0.75, "#A6B7A8"],
+    [1.0, "#C9A86A"],
+]
+# 度中心性配色（低饱和青灰系）
+DEGREE_COLORSCALE = [[0.0, "#E2EAE9"], [0.55, "#8FAAA8"], [1.0, "#2F5D62"]]
+# 中介中心性配色（低饱和暖金系）
+BETWEENNESS_COLORSCALE = [[0.0, "#F1EDE2"], [0.55, "#DAC8A0"], [1.0, "#C9A86A"]]

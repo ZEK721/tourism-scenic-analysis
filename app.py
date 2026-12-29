@@ -5,7 +5,6 @@ Streamlit 主程序入口
     streamlit run app.py
 """
 
-import html
 import sys
 from pathlib import Path
 
@@ -52,230 +51,291 @@ except Exception as _import_err:
     st.stop()
 
 # ---------------------------------------------------------------------------
-# 页面视觉主题（深海青 + 暖珊瑚，纯 CSS 美化，无需额外依赖）
+# 页面视觉主题（低饱和深青 + 暖灰 + 金色，简洁学术风格）
+# 仅通过 CSS 调整样式，不改变组件与业务逻辑；深色模式下固定为浅色主题
 # ---------------------------------------------------------------------------
 APP_CSS = """
-:root {
-    --primary: #0f4c5c;
-    --primary-light: #1d7a8c;
-    --accent: #f26b4e;
-    --ink: #223846;
-    --muted: #617886;
-    --line: #e4edf2;
+:root, [data-theme="light"], [data-theme="dark"] {
+    --bg-page: #F7F5F0;
+    --bg-main: #FFFFFF;
+    --bg-sidebar: #1F3A3D;
+    --primary: #2F5D62;
+    --primary-dark: #1F3A3D;
+    --primary-hover: #264B50;
+    --accent: #C9A86A;
+    --text-main: #222222;
+    --text-muted: #666666;
+    --border: #E5E1D8;
+    --row-alt: #FAF8F3;
+    --success: #4E7A5A;
+    --warning: #B0833A;
+    --error: #A84B4B;
+    --font-stack: "Inter", "Source Han Sans SC", "Noto Sans CJK SC", "思源黑体",
+                  "Microsoft YaHei", "PingFang SC", sans-serif;
+    color-scheme: light;
 }
+
+/* 全局背景与主内容区 */
+[data-testid="stApp"], [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+    background-color: var(--bg-page) !important;
+}
+[data-testid="stHeader"] { background-color: transparent !important; }
 [data-testid="stAppViewContainer"] {
-    background: linear-gradient(180deg, #f5f9fb 0%, #fcf9f5 100%);
-    color: var(--ink);
-    font-family: "Microsoft YaHei", "PingFang SC", "SimHei", sans-serif;
+    color: var(--text-main);
+    font-family: var(--font-stack);
 }
-[data-testid="stHeader"] { background: transparent; }
-.block-container { max-width: 1420px; padding-top: 1.2rem; padding-bottom: 3rem; }
-
-/* 顶部横幅 */
-.hero {
-    position: relative;
-    overflow: hidden;
-    border-radius: 20px;
-    padding: 28px 34px;
-    margin-bottom: 18px;
-    background: linear-gradient(120deg, #0d3d4c 0%, #176f80 58%, #e8865a 145%);
-    box-shadow: 0 12px 30px rgba(15, 76, 92, 0.18);
-    color: #ffffff;
-}
-.hero::before {
-    content: "";
-    position: absolute;
-    width: 260px; height: 260px;
-    right: -60px; top: -110px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.10);
-}
-.hero::after {
-    content: "";
-    position: absolute;
-    width: 150px; height: 150px;
-    right: 150px; bottom: -100px;
-    border-radius: 50%;
-    border: 28px solid rgba(255, 255, 255, 0.07);
-}
-.hero-badge {
-    display: inline-block;
-    font-size: 0.72rem;
-    letter-spacing: 0.14em;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.18);
-    margin-bottom: 10px;
-}
-.hero-title {
-    font-size: 2rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    line-height: 1.3;
-}
-.hero-sub {
-    margin-top: 8px;
-    font-size: 0.94rem;
-    opacity: 0.92;
-    max-width: 880px;
-    line-height: 1.6;
-}
-.hero-chips { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
-.hero-chips span {
-    font-size: 0.82rem;
-    padding: 5px 13px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-}
-
-/* 当前筛选状态条 */
-.filter-bar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    background: #ffffff;
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--accent);
+.block-container {
+    max-width: 1400px;
+    background-color: var(--bg-main);
+    border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 10px 16px;
-    margin-bottom: 14px;
-    box-shadow: 0 3px 12px rgba(15, 76, 92, 0.05);
-    font-size: 0.9rem;
+    box-shadow: 0 2px 8px rgba(31, 58, 61, 0.04);
+    padding: 28px 36px 48px;
+    margin-top: 8px;
 }
-.filter-label {
-    font-weight: 700;
-    color: var(--primary);
-    background: #e8f3f5;
-    border-radius: 8px;
-    padding: 3px 10px;
-}
-.filter-item { color: var(--muted); }
-.filter-item b { color: var(--ink); font-weight: 600; }
 
-/* 侧边栏：深海青背景 + 浅色文字 */
+/* 标题：左侧 4px 金色装饰线，无渐变 */
+[data-testid="stAppViewContainer"] h1,
+[data-testid="stAppViewContainer"] h2,
+[data-testid="stAppViewContainer"] h3,
+[data-testid="stAppViewContainer"] h4 {
+    color: var(--primary-dark) !important;
+    font-family: var(--font-stack);
+    border-left: 4px solid var(--accent);
+    padding-left: 12px;
+    line-height: 1.4;
+    font-weight: 600;
+}
+[data-testid="stAppViewContainer"] h1, [data-testid="stTitle"] {
+    font-size: 30px !important;
+    margin: 0 0 8px 0;
+}
+[data-testid="stAppViewContainer"] h2, [data-testid="stSubheader"] {
+    font-size: 24px !important;
+    margin: 8px 0 14px 0;
+}
+[data-testid="stAppViewContainer"] h3 { font-size: 19px !important; }
+[data-testid="stAppViewContainer"] h4 { font-size: 17px !important; }
+[data-testid="stCaptionContainer"], [data-testid="stAppViewContainer"] p {
+    color: var(--text-muted) !important;
+    line-height: 1.65;
+}
+[data-testid="stAppViewContainer"] strong, [data-testid="stAppViewContainer"] b {
+    color: var(--text-main);
+}
+
+/* 卡片通用：白底、暖灰边框、12px 圆角、轻阴影 */
+[data-testid="stMetric"],
+[data-testid="stPlotlyChart"],
+[data-testid="stDataFrame"],
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: var(--bg-main) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 2px 6px rgba(31, 58, 61, 0.04) !important;
+}
+
+/* 指标卡 */
+[data-testid="stMetric"] { padding: 16px 18px; }
+[data-testid="stMetricLabel"] { color: var(--text-muted) !important; font-size: 0.88rem !important; }
+[data-testid="stMetricValue"] { color: var(--primary-dark) !important; font-size: 1.6rem !important; font-weight: 600 !important; }
+
+/* 标签页：未选中灰色，选中深青文字 + 金色下划线 */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    background-color: transparent !important;
+    border-bottom: 1px solid var(--border);
+    gap: 18px;
+    padding: 0 0 2px 0;
+}
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    background: transparent !important;
+    border-radius: 0 !important;
+    padding: 10px 6px !important;
+    color: var(--text-muted) !important;
+    font-weight: 500;
+    font-size: 0.96rem;
+}
+[data-testid="stTabs"] [data-baseweb="tab"]:hover { color: var(--primary-dark) !important; }
+[data-testid="stTabs"] [aria-selected="true"] {
+    color: var(--primary-dark) !important;
+    font-weight: 600 !important;
+}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"] {
+    background-color: var(--accent) !important;
+    height: 3px !important;
+    border-radius: 2px 2px 0 0;
+}
+[data-testid="stTabs"] [data-baseweb="tab-border"] { border-color: var(--border) !important; }
+
+/* 输入框、下拉框、单选框与滑块（主内容区） */
+[data-testid="stTextInput"] input,
+[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div {
+    background-color: var(--bg-main) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px !important;
+    color: var(--text-main) !important;
+}
+[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within,
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div:focus-within {
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 1px var(--primary) !important;
+}
+[data-testid="stRadio"] [role="radiogroup"] { gap: 16px; }
+[data-testid="stRadio"] [role="radio"] { color: var(--text-main); }
+[data-testid="stRadio"] [aria-checked="true"] { color: var(--primary-dark) !important; font-weight: 600; }
+[data-testid="stSlider"] [data-baseweb="slider"] div[role="slider"] {
+    border-color: var(--primary) !important;
+    background-color: var(--bg-main) !important;
+}
+
+/* 主按钮：深青底白字、8px 圆角，悬停变深 */
+[data-testid="stBaseButton-primary"],
+[data-testid="stDownloadButton"] button,
+.stButton button[kind="primary"] {
+    background-color: var(--primary) !important;
+    color: #FFFFFF !important;
+    border: 1px solid var(--primary) !important;
+    border-radius: 8px !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+}
+[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stDownloadButton"] button:hover,
+.stButton button[kind="primary"]:hover {
+    background-color: var(--primary-hover) !important;
+    border-color: var(--primary-hover) !important;
+    color: #FFFFFF !important;
+}
+
+/* 提示框：浅色背景 + 较深文字，避免深色块与高对比 */
+[data-testid="stAlert"] {
+    border-radius: 8px !important;
+    border-left-width: 4px !important;
+    box-shadow: none !important;
+    color: var(--text-main) !important;
+}
+[data-testid="stAlert"][data-baseweb="notification"][kind="info"] {
+    background-color: #F2F5F4 !important;
+    border-left-color: var(--primary) !important;
+}
+[data-testid="stAlert"][data-baseweb="notification"][kind="success"] {
+    background-color: #EEF3EF !important;
+    border-left-color: var(--success) !important;
+}
+[data-testid="stAlert"][data-baseweb="notification"][kind="warning"] {
+    background-color: #FAF4E8 !important;
+    border-left-color: var(--warning) !important;
+}
+[data-testid="stAlert"][data-baseweb="notification"][kind="error"] {
+    background-color: #F8EFEF !important;
+    border-left-color: var(--error) !important;
+}
+
+/* 表格：深青表头 + 白/暖灰交替行 + 暖灰边框 */
+[data-testid="stDataFrame"] { padding: 4px; }
+[data-testid="stDataFrame"] .tui-grid-header-cell,
+[data-testid="stDataFrame"] .tui-grid-header,
+[data-testid="stTable"] thead th,
+table th {
+    background-color: var(--primary-dark) !important;
+    color: #FFFFFF !important;
+    border-color: var(--border) !important;
+    font-weight: 500 !important;
+}
+[data-testid="stDataFrame"] .tui-grid-cell,
+[data-testid="stTable"] tbody td,
+table td {
+    background-color: #FFFFFF !important;
+    color: var(--text-main) !important;
+    border-color: var(--border) !important;
+}
+[data-testid="stDataFrame"] .tui-grid-row:nth-child(even) .tui-grid-cell,
+[data-testid="stTable"] tbody tr:nth-child(even) td,
+table tbody tr:nth-child(even) td {
+    background-color: var(--row-alt) !important;
+}
+
+/* 侧边栏：#1F3A3D 纯色，浅色文字，选中项以金色标识 */
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #124c5c 0%, #0d2f3c 100%);
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: var(--bg-sidebar) !important;
+    border-right: 1px solid #2E4E51;
+    color: #F2F0EA;
+    font-family: var(--font-stack);
 }
 section[data-testid="stSidebar"] h1,
 section[data-testid="stSidebar"] h2,
 section[data-testid="stSidebar"] h3,
 section[data-testid="stSidebar"] label,
 section[data-testid="stSidebar"] p,
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
-    color: #d8eaef !important;
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+section[data-testid="stSidebar"] span {
+    color: #E6ECEA !important;
 }
-section[data-testid="stSidebar"] hr { border-color: rgba(255, 255, 255, 0.18); }
+section[data-testid="stSidebar"] [data-testid="stHeader"] { background-color: var(--bg-sidebar) !important; }
+section[data-testid="stSidebar"] hr { border-color: rgba(201, 168, 106, 0.35); }
 section[data-testid="stSidebar"] [data-baseweb="select"] > div {
-    background-color: rgba(255, 255, 255, 0.10);
-    border-color: rgba(255, 255, 255, 0.28);
-    color: #ffffff;
+    background-color: #29484B !important;
+    border: 1px solid #436466 !important;
+    border-radius: 8px !important;
+    color: #FFFFFF !important;
 }
-section[data-testid="stSidebar"] [data-baseweb="select"] input { color: #ffffff !important; }
-section[data-testid="stSidebar"] [data-baseweb="select"] svg { fill: #d8eaef; }
+section[data-testid="stSidebar"] [data-baseweb="select"] input { color: #FFFFFF !important; }
+section[data-testid="stSidebar"] [data-baseweb="select"] svg { fill: #E6ECEA; }
 section[data-testid="stSidebar"] [data-baseweb="tag"] {
-    background-color: rgba(242, 107, 78, 0.30);
-    border-color: rgba(242, 107, 78, 0.65);
+    background-color: rgba(201, 168, 106, 0.22) !important;
+    border: 1px solid var(--accent) !important;
 }
 section[data-testid="stSidebar"] [data-baseweb="tag"] span,
-section[data-testid="stSidebar"] [data-baseweb="tag"] svg { color: #ffffff; fill: #ffffff; }
+section[data-testid="stSidebar"] [data-baseweb="tag"] svg {
+    color: var(--accent) !important;
+    fill: var(--accent) !important;
+}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [aria-checked="true"],
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radio"][aria-checked="true"] {
+    color: var(--accent) !important;
+}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [aria-checked="true"] [role="radio"] div {
+    border-color: var(--accent) !important;
+    background-color: var(--accent) !important;
+}
 section[data-testid="stSidebar"] [data-testid="stAlert"] {
-    background: rgba(255, 255, 255, 0.10);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: #eaf6f8;
-}
-.side-title { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; }
-.side-icon {
-    width: 40px; height: 40px; border-radius: 12px;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(242, 107, 78, 0.25);
-    border: 1px solid rgba(242, 107, 78, 0.5);
-    font-size: 1.25rem;
-}
-.side-main { font-size: 1.2rem; font-weight: 700; color: #ffffff; }
-.side-sub { font-size: 0.68rem; letter-spacing: 0.18em; color: rgba(255, 255, 255, 0.55); }
-
-/* 标题与说明文字 */
-h1, h2, h3, h4 { color: var(--primary); }
-[data-testid="stSubheader"] { color: var(--primary) !important; font-weight: 700 !important; }
-[data-testid="stCaptionContainer"] { color: var(--muted) !important; line-height: 1.6; }
-
-/* 标签页：卡片式导航 */
-[data-testid="stTabs"] [data-baseweb="tab-list"] {
-    gap: 8px;
-    background: #ffffff;
-    padding: 8px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    box-shadow: 0 4px 18px rgba(15, 76, 92, 0.06);
-    margin-bottom: 12px;
-}
-[data-testid="stTabs"] [data-baseweb="tab"] {
-    border-radius: 11px;
-    padding: 10px 18px;
-    color: #57707e;
-    font-weight: 600;
-    font-size: 0.95rem;
-    transition: all 0.2s ease;
-}
-[data-testid="stTabs"] [data-baseweb="tab"]:hover { background: #eef6f8; color: var(--primary); }
-[data-testid="stTabs"] [aria-selected="true"] {
-    background: linear-gradient(135deg, #0f4c5c, #1d7a8c) !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(15, 76, 92, 0.22);
-}
-[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
-
-/* 指标卡 */
-[data-testid="stMetric"] {
-    background: #ffffff;
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--accent);
-    border-radius: 14px;
-    padding: 16px 18px;
-    box-shadow: 0 4px 16px rgba(15, 76, 92, 0.05);
-}
-[data-testid="stMetricLabel"] { color: #5c7381 !important; font-size: 0.9rem !important; }
-[data-testid="stMetricValue"] { color: var(--primary) !important; font-size: 1.7rem !important; font-weight: 700 !important; }
-
-/* 图表与表格容器 */
-[data-testid="stPlotlyChart"], [data-testid="stDataFrame"] {
-    background: #ffffff;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 6px;
-    box-shadow: 0 4px 18px rgba(15, 76, 92, 0.05);
-}
-[data-testid="stVerticalBlockBorderWrapper"] {
-    border-color: var(--line) !important;
-    border-radius: 14px !important;
-    background: #ffffff;
-}
-[data-testid="stAlert"] { border-radius: 12px !important; border-left-width: 4px !important; }
-[data-testid="stRadio"] [role="radiogroup"] { gap: 12px; }
-
-/* 下载按钮 */
-[data-testid="stDownloadButton"] button, [data-testid="stBaseButton-primary"] {
-    background: linear-gradient(135deg, #f26b4e, #e85d3f) !important;
-    color: #ffffff !important;
-    border: none !important;
-    border-radius: 10px !important;
-    font-weight: 600 !important;
-    box-shadow: 0 4px 12px rgba(242, 107, 78, 0.25);
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(201, 168, 106, 0.45) !important;
+    color: #F2F0EA !important;
 }
 
-/* 页脚 */
-.app-footer {
-    margin-top: 28px;
-    padding: 16px 20px;
-    border-radius: 14px;
-    background: #ffffff;
-    border: 1px solid var(--line);
-    color: var(--muted);
-    font-size: 0.82rem;
-    line-height: 1.7;
+/* 下拉菜单与悬浮卡片固定浅色 */
+[data-baseweb="popover"], [data-baseweb="menu"] {
+    background-color: var(--bg-main) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text-main) !important;
 }
-.app-footer b { color: var(--primary); }
+[data-baseweb="option"] { color: var(--text-main) !important; }
+[data-baseweb="option"][aria-selected="true"] {
+    background-color: #F2F5F4 !important;
+    color: var(--primary-dark) !important;
+}
+
+/* 深色模式下固定浅色主题，避免样式不稳定 */
+[data-theme="dark"] {
+    --background-color: #F7F5F0;
+    --secondary-background-color: #FFFFFF;
+    --text-color: #222222;
+}
+[data-theme="dark"] [data-testid="stAppViewContainer"],
+[data-theme="dark"] .block-container,
+[data-theme="dark"] [data-testid="stMetric"],
+[data-theme="dark"] [data-testid="stPlotlyChart"],
+[data-theme="dark"] [data-testid="stDataFrame"] {
+    background-color: var(--bg-main) !important;
+    color: var(--text-main) !important;
+}
+
+/* 模块间距 */
+[data-testid="stVerticalBlock"] > div { margin-bottom: 6px; }
+[data-testid="stPlotlyChart"], [data-testid="stDataFrame"] { margin-top: 8px; margin-bottom: 12px; }
+hr[data-testid="stDivider"] { border-color: var(--border); }
 """
 
 st.set_page_config(
@@ -349,25 +409,10 @@ def centrality_table(centrality_df: pd.DataFrame, limit: int = 200) -> pd.DataFr
 # ---------------------------------------------------------------------------
 # 页面标题与数据加载
 # ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <div class="hero">
-      <div class="hero-badge">🧭 CHINA TOURIST MOBILITY NETWORK</div>
-      <div class="hero-title">游客流动网络分析平台</div>
-      <div class="hero-sub">
-        基于北大游客流动网络数据集，探索同城景点之间的游客转移关系、热度格局与枢纽节点，
-        并自动生成可参考的旅行路线。
-      </div>
-      <div class="hero-chips">
-        <span>🗺️ 360 座城市</span>
-        <span>📍 20,487 个景点</span>
-        <span>🔥 景点热度</span>
-        <span>📐 中心性分析</span>
-        <span>🧳 智能行程</span>
-      </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.title("🧭 游客流动网络分析平台")
+st.caption(
+    "基于北大游客流动网络数据集（China tourist mobility networks），"
+    "分析同城景点之间的游客转移关系、景点热度与节点中心性。"
 )
 
 try:
@@ -380,18 +425,7 @@ except DataLoadError as exc:
 # 侧边栏筛选组件
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown(
-        """
-        <div class="side-title">
-          <div class="side-icon">🎛️</div>
-          <div>
-            <div class="side-main">分析筛选</div>
-            <div class="side-sub">FILTER PANEL</div>
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.header("筛选条件")
 
     selected_cities = st.multiselect(
         "城市（可多选）",
@@ -445,17 +479,9 @@ if notice:
     st.info(notice)
 
 city_text = "、".join(selected_cities) if selected_cities else "全部城市"
-season_text = html.escape(str(SEASON_LABELS.get(season, season)))
-partner_text = html.escape(str(PARTNER_LABELS.get(partner_type, partner_type)))
-city_display = html.escape(city_text if len(city_text) <= 40 else city_text[:40] + "…")
 st.markdown(
-    f'<div class="filter-bar">'
-    f'<span class="filter-label">当前筛选</span>'
-    f'<span class="filter-item">🏙️ 城市：<b>{city_display}</b></span>'
-    f'<span class="filter-item">🍃 季节：<b>{season_text}</b></span>'
-    f'<span class="filter-item">👥 同行类型：<b>{partner_text}</b></span>'
-    f'</div>',
-    unsafe_allow_html=True,
+    f"**当前筛选：** 城市：{city_text} ｜ 季节：{SEASON_LABELS.get(season, season)} ｜ "
+    f"同行类型：{PARTNER_LABELS.get(partner_type, partner_type)}"
 )
 
 # 预先计算分析结果（各 Tab 共用，避免重复计算）
@@ -520,14 +546,12 @@ with tab_network:
             "请放宽城市、季节或同行类型筛选条件。"
         )
     else:
-        with st.container(border=True):
-            st.caption("🎛️ 网络显示设置")
-            c1, c2, c3 = st.columns(3)
-            min_weight = int(df["weight"].min()) if not df.empty else 1
-            max_weight = int(df["weight"].max()) if not df.empty else 1
-            weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1, help="过滤掉权重小于该值的流动边，减少弱连接噪声。")
-            top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10, help="只保留权重最高的前 N 条边，避免网络图过于拥挤。")
-            top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5, help="只展示热度最高的前 N 个景点节点，提高可读性。")
+        c1, c2, c3 = st.columns(3)
+        min_weight = int(df["weight"].min()) if not df.empty else 1
+        max_weight = int(df["weight"].max()) if not df.empty else 1
+        weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1, help="过滤掉权重小于该值的流动边，减少弱连接噪声。")
+        top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10, help="只保留权重最高的前 N 条边，避免网络图过于拥挤。")
+        top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5, help="只展示热度最高的前 N 个景点节点，提高可读性。")
 
         filtered_network_df = df[df["weight"] >= weight_threshold].copy()
         if not filtered_network_df.empty:
@@ -544,7 +568,7 @@ with tab_network:
             )
         else:
             st.plotly_chart(network_fig, width="stretch")
-            st.caption("节点大小与颜色深浅表示景点热度；悬浮连线中点可查看方向与权重。")
+            st.caption("节点大小表示景点热度，深青色为普通节点、金色为高热度节点；悬浮连线中点可查看方向与权重。")
 
 # ========================= Tab3：景点热度排名 ==========================
 with tab_heat:
@@ -641,30 +665,29 @@ with tab_itinerary:
         "不包含地理位置、开放时间、门票信息。"
     )
 
-    with st.container(border=True):
-        st.caption("🧳 行程设置")
-        day_option = st.radio(
-            "选择行程天数",
-            options=["one_day", "two_day"],
-            format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
-            horizontal=True,
-            help="一日游适合快速打卡核心景点；两日游会在更大范围内串联高价值景点。",
-        )
-        st.caption("说明：系统会综合景点热度与中介中心性选点，并沿历史高流量路径安排顺序。")
-        days = 1 if day_option == "one_day" else 2
+    st.caption("🧳 行程设置")
+    day_option = st.radio(
+        "选择行程天数",
+        options=["one_day", "two_day"],
+        format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
+        horizontal=True,
+        help="一日游适合快速打卡核心景点；两日游会在更大范围内串联高价值景点。",
+    )
+    st.caption("说明：系统会综合景点热度与中介中心性选点，并沿历史高流量路径安排顺序。")
+    days = 1 if day_option == "one_day" else 2
 
-        # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
-        itinerary_df = df
-        itinerary_city = None
-        if len(selected_cities) == 0:
-            st.warning("请先在左侧侧边栏选择 1 个城市，再生成出行计划（本数据集仅包含同城景点流动）。")
-            itinerary_df = df.iloc[0:0].copy()
-        elif len(selected_cities) > 1:
-            itinerary_city = st.selectbox("选择要生成行程的城市（从已勾选城市中选择）", options=selected_cities, index=0)
-            itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
-        else:
-            itinerary_city = selected_cities[0]
-            itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
+    # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
+    itinerary_df = df
+    itinerary_city = None
+    if len(selected_cities) == 0:
+        st.warning("请先在左侧侧边栏选择 1 个城市，再生成出行计划（本数据集仅包含同城景点流动）。")
+        itinerary_df = df.iloc[0:0].copy()
+    elif len(selected_cities) > 1:
+        itinerary_city = st.selectbox("选择要生成行程的城市（从已勾选城市中选择）", options=selected_cities, index=0)
+        itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
+    else:
+        itinerary_city = selected_cities[0]
+        itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
 
     # 基本可行性检查
     valid_spot_count_it = (
@@ -736,7 +759,7 @@ with tab_itinerary:
                 st.info("当前数据不足，无法绘制路线网络图。")
             else:
                 st.plotly_chart(route_fig, width="stretch")
-                st.caption("橙色高亮为推荐路线及顺序，浅蓝色为同城背景网络节点。")
+                st.caption("金色高亮为推荐路线及顺序，深青色为同城背景网络节点。")
 
             # 导出行程 CSV
             export_df = spots_plan.rename(columns={
@@ -762,14 +785,9 @@ with tab_itinerary:
 # ---------------------------------------------------------------------------
 # 页脚
 # ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <div class="app-footer">
-      <b>数据来源：</b>Zheng, Y., Wang, J., Zhang, Y. et al.
-      A dataset of tourist mobility networks across China derived from online travel blogs.
-      Sci Data 13, 443 (2026). 数据托管于 Figshare，CC BY 4.0 协议。<br>
-      <b>使用提示：</b>平台仅基于历史游客流动网络进行分析，行程推荐不含地理位置、开放时间与门票信息。
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.divider()
+st.caption(
+    "数据来源：Zheng, Y., Wang, J., Zhang, Y. et al. "
+    "A dataset of tourist mobility networks across China derived from online travel blogs. "
+    "Sci Data 13, 443 (2026). 数据托管于 Figshare，CC BY 4.0 协议。"
 )

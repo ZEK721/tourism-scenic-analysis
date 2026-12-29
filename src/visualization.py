@@ -18,6 +18,8 @@ import plotly.graph_objects as go
 try:  # 兼容包导入与脚本直接运行
     from src.analysis import compute_spot_heat
     from src.config import (
+        ACCENT_COLOR,
+    BACKGROUND_COLOR,
         BETWEENNESS_COLORSCALE,
         CHINESE_FONT_FAMILY,
         COL_END_SPOT,
@@ -26,15 +28,21 @@ try:  # 兼容包导入与脚本直接运行
         DEFAULT_NETWORK_NODES,
         DEFAULT_TOP_N,
         DEGREE_COLORSCALE,
+        EDGE_COLOR,
         GRID_COLOR,
         HEAT_COLORSCALE,
+        HIGH_HEAT_NODE_COLOR,
         NETWORK_LAYOUT_SEED,
+        NODE_COLOR,
         PRIMARY_COLOR,
         TEXT_COLOR,
+        TITLE_COLOR,
     )
 except ImportError:  # pragma: no cover
     from analysis import compute_spot_heat  # type: ignore
     from config import (  # type: ignore
+        ACCENT_COLOR,
+        BACKGROUND_COLOR,
         BETWEENNESS_COLORSCALE,
         CHINESE_FONT_FAMILY,
         COL_END_SPOT,
@@ -43,31 +51,38 @@ except ImportError:  # pragma: no cover
         DEFAULT_NETWORK_NODES,
         DEFAULT_TOP_N,
         DEGREE_COLORSCALE,
+        EDGE_COLOR,
         GRID_COLOR,
         HEAT_COLORSCALE,
+        HIGH_HEAT_NODE_COLOR,
         NETWORK_LAYOUT_SEED,
+        NODE_COLOR,
         PRIMARY_COLOR,
         TEXT_COLOR,
+        TITLE_COLOR,
     )
 
 
 def _apply_base_layout(fig: go.Figure, title: str, height: int) -> go.Figure:
-    """统一图表风格：中文字体、深海青标题、柔和底色与深色悬浮提示。"""
+    """统一图表风格：中文字体、标题位置、图例位置与悬浮提示样式。"""
     fig.update_layout(
         title=dict(
             text=title,
             x=0.01,
-            font=dict(family=CHINESE_FONT_FAMILY, size=17, color=PRIMARY_COLOR),
+            xanchor="left",
+            font=dict(family=CHINESE_FONT_FAMILY, size=17, color=TITLE_COLOR),
         ),
         template="plotly_white",
         font=dict(family=CHINESE_FONT_FAMILY, size=12, color=TEXT_COLOR),
         hoverlabel=dict(
-            bgcolor=PRIMARY_COLOR,
-            bordercolor=PRIMARY_COLOR,
-            font=dict(family=CHINESE_FONT_FAMILY, size=12, color="#ffffff"),
+            bgcolor=TITLE_COLOR,
+            bordercolor=GRID_COLOR,
+            font=dict(family=CHINESE_FONT_FAMILY, size=12, color="#FFFFFF"),
         ),
-        paper_bgcolor="#ffffff",
-        plot_bgcolor="#fbfdfe",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
+                    font=dict(family=CHINESE_FONT_FAMILY, size=11, color=TEXT_COLOR)),
+        paper_bgcolor=BACKGROUND_COLOR,
+        plot_bgcolor=BACKGROUND_COLOR,
         margin=dict(l=10, r=30, t=60, b=40),
         height=height,
     )
@@ -183,7 +198,7 @@ def build_flow_network_figure(
             x=line_x,
             y=line_y,
             mode="lines",
-            line=dict(color="rgba(120, 130, 160, 0.45)", width=1.2),
+            line=dict(color="rgba(138, 154, 155, 0.45)", width=1.2),
             hoverinfo="skip",
             showlegend=False,
         )
@@ -195,7 +210,7 @@ def build_flow_network_figure(
             x=mid_x,
             y=mid_y,
             mode="markers",
-            marker=dict(size=6, color="rgba(90, 100, 130, 0.55)"),
+            marker=dict(size=6, color=EDGE_COLOR, opacity=0.55),
             text=edge_text,
             hovertemplate="%{text}<extra></extra>",
             showlegend=False,
@@ -207,7 +222,14 @@ def build_flow_network_figure(
     max_heat = float(node_heat.max()) if node_heat.size else 1.0
     if max_heat <= 0:
         max_heat = 1.0
-    node_sizes = 14 + 34 * np.sqrt(node_heat / max_heat)
+    ratio = np.sqrt(node_heat / max_heat)
+    node_sizes = 14 + 34 * ratio
+    # 高热度节点（前 25%）用暖金，其余节点用低饱和深青，避免过多颜色
+    high_heat_threshold = float(np.quantile(node_heat, 0.75)) if node_heat.size else 0.0
+    node_colors = [
+        HIGH_HEAT_NODE_COLOR if value >= high_heat_threshold else NODE_COLOR
+        for value in node_heat
+    ]
 
     customdata = [
         [
@@ -229,10 +251,8 @@ def build_flow_network_figure(
             textfont=dict(size=9, color=TEXT_COLOR),
             marker=dict(
                 size=node_sizes,
-                color=node_heat,
-                colorscale=HEAT_COLORSCALE,
-                showscale=True,
-                colorbar=dict(title=dict(text="热度", font=dict(color=TEXT_COLOR)), thickness=12, len=0.65, x=1.0),
+                color=node_colors,
+                showscale=False,
                 line=dict(color="white", width=1.5),
             ),
             customdata=customdata,
@@ -277,10 +297,11 @@ def build_heat_bar_figure(heat_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | No
                 color=data["total_weight"],
                 colorscale=HEAT_COLORSCALE,
                 showscale=False,
-                line=dict(color="rgba(0,0,0,0.15)", width=0.5),
+                line=dict(color=GRID_COLOR, width=0.5),
             ),
             text=[f"{value:,}" for value in data["total_weight"]],
             textposition="outside",
+            textfont=dict(color=TEXT_COLOR),
             cliponaxis=False,
             customdata=customdata,
             hovertemplate=(
@@ -322,10 +343,11 @@ def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go
                 color=data["centrality"],
                 colorscale=DEGREE_COLORSCALE,
                 showscale=False,
-                line=dict(color="rgba(0,0,0,0.15)", width=0.5),
+                line=dict(color=GRID_COLOR, width=0.5),
             ),
             text=[f"{value:.4f}" for value in data["centrality"]],
             textposition="outside",
+            textfont=dict(color=TEXT_COLOR),
             cliponaxis=False,
             customdata=customdata,
             hovertemplate=(
@@ -363,10 +385,11 @@ def build_betweenness_bar_figure(bet_df, top_n: int = DEFAULT_TOP_N) -> go.Figur
                 color=data["betweenness"],
                 colorscale=BETWEENNESS_COLORSCALE,
                 showscale=False,
-                line=dict(color="rgba(0,0,0,0.15)", width=0.5),
+                line=dict(color=GRID_COLOR, width=0.5),
             ),
             text=[f"{value:.4f}" for value in data["betweenness"]],
             textposition="outside",
+            textfont=dict(color=TEXT_COLOR),
             cliponaxis=False,
             customdata=data[["city"]].to_numpy(),
             hovertemplate=(
@@ -432,7 +455,7 @@ def build_route_network_figure(df, route: list[str], title: str = "行程路线�
     for u, v in graph.edges():
         x0, y0 = pmap[u]; x1, y1 = pmap[v]
         bx += [x0, x1, None]; by += [y0, y1, None]
-    fig.add_trace(go.Scatter(x=bx, y=by, mode="lines", line=dict(color="rgba(180,180,190,0.35)", width=1), hoverinfo="skip", showlegend=False, name="背景流动"))
+    fig.add_trace(go.Scatter(x=bx, y=by, mode="lines", line=dict(color="rgba(138, 154, 155, 0.45)", width=1), hoverinfo="skip", showlegend=False, name="背景流动"))
 
     # 路线边（高亮）
     rx, ry, rtext, rmid_x, rmid_y = [], [], [], [], []
@@ -450,9 +473,9 @@ def build_route_network_figure(df, route: list[str], title: str = "行程路线�
             x0, y0 = pmap[a]; x1, y1 = pmap[b]
             rx += [x0, x1, None]; ry += [y0, y1, None]
             rmid_x.append((x0 + x1) / 2); rmid_y.append((y0 + y1) / 2); rtext.append(label)
-    fig.add_trace(go.Scatter(x=rx, y=ry, mode="lines", line=dict(color="#ff6b35", width=3), hoverinfo="skip", name="推荐路线"))
+    fig.add_trace(go.Scatter(x=rx, y=ry, mode="lines", line=dict(color=ACCENT_COLOR, width=3), hoverinfo="skip", name="推荐路线"))
     if rmid_x:
-        fig.add_trace(go.Scatter(x=rmid_x, y=rmid_y, mode="markers", marker=dict(size=8, color="#ff6b35"), text=rtext, hovertemplate="%{text}<extra></extra>", name="路线顺序"))
+        fig.add_trace(go.Scatter(x=rmid_x, y=rmid_y, mode="markers", marker=dict(size=8, color=ACCENT_COLOR), text=rtext, hovertemplate="%{text}<extra></extra>", name="路线顺序"))
 
     # 节点
     info = spot_heat.set_index("spot")["total_weight"].to_dict() if not spot_heat.empty else {}
@@ -461,13 +484,13 @@ def build_route_network_figure(df, route: list[str], title: str = "行程路线�
         x, y = pmap[n]
         node_x.append(x); node_y.append(y); node_text.append(n)
         in_route = n in route_unique
-        node_color.append("#ff6b35" if in_route else "#7aa6c2")
+        node_color.append(ACCENT_COLOR if in_route else NODE_COLOR)
         node_size.append(22 if in_route else 10)
         order = route_unique.index(n) + 1 if in_route else "-"
         custom.append([order, int(info.get(n, 0)), "路线景点" if in_route else "背景景点"])
     fig.add_trace(go.Scatter(
         x=node_x, y=node_y, mode="markers+text", text=node_text, textposition="top center",
-        marker=dict(size=node_size, color=node_color, line=dict(color="white", width=1)),
+        marker=dict(size=node_size, color=node_color, line=dict(color="white", width=1.5)),
         customdata=custom,
         hovertemplate="<b>%{text}</b><br>顺序：%{customdata[0]}<br>热度：%{customdata[1]}<br>类型：%{customdata[2]}<extra></extra>",
         showlegend=False,
