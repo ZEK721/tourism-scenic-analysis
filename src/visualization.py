@@ -18,36 +18,56 @@ import plotly.graph_objects as go
 try:  # 兼容包导入与脚本直接运行
     from src.analysis import compute_spot_heat
     from src.config import (
+        BETWEENNESS_COLORSCALE,
         CHINESE_FONT_FAMILY,
         COL_END_SPOT,
         COL_START_SPOT,
         COL_WEIGHT,
         DEFAULT_NETWORK_NODES,
         DEFAULT_TOP_N,
+        DEGREE_COLORSCALE,
+        GRID_COLOR,
+        HEAT_COLORSCALE,
         NETWORK_LAYOUT_SEED,
+        PRIMARY_COLOR,
+        TEXT_COLOR,
     )
 except ImportError:  # pragma: no cover
     from analysis import compute_spot_heat  # type: ignore
     from config import (  # type: ignore
+        BETWEENNESS_COLORSCALE,
         CHINESE_FONT_FAMILY,
         COL_END_SPOT,
         COL_START_SPOT,
         COL_WEIGHT,
         DEFAULT_NETWORK_NODES,
         DEFAULT_TOP_N,
+        DEGREE_COLORSCALE,
+        GRID_COLOR,
+        HEAT_COLORSCALE,
         NETWORK_LAYOUT_SEED,
+        PRIMARY_COLOR,
+        TEXT_COLOR,
     )
 
 
 def _apply_base_layout(fig: go.Figure, title: str, height: int) -> go.Figure:
-    """统一图表风格：中文字体、白色背景、简洁边距。"""
+    """统一图表风格：中文字体、深海青标题、柔和底色与深色悬浮提示。"""
     fig.update_layout(
-        title=dict(text=title, x=0.01, font=dict(size=16)),
+        title=dict(
+            text=title,
+            x=0.01,
+            font=dict(family=CHINESE_FONT_FAMILY, size=17, color=PRIMARY_COLOR),
+        ),
         template="plotly_white",
-        font=dict(family=CHINESE_FONT_FAMILY, size=12, color="#333333"),
-        hoverlabel=dict(font=dict(family=CHINESE_FONT_FAMILY, size=12)),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        font=dict(family=CHINESE_FONT_FAMILY, size=12, color=TEXT_COLOR),
+        hoverlabel=dict(
+            bgcolor=PRIMARY_COLOR,
+            bordercolor=PRIMARY_COLOR,
+            font=dict(family=CHINESE_FONT_FAMILY, size=12, color="#ffffff"),
+        ),
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#fbfdfe",
         margin=dict(l=10, r=30, t=60, b=40),
         height=height,
     )
@@ -206,13 +226,13 @@ def build_flow_network_figure(
             mode="markers+text",
             text=nodes,
             textposition="top center",
-            textfont=dict(size=9, color="#444444"),
+            textfont=dict(size=9, color=TEXT_COLOR),
             marker=dict(
                 size=node_sizes,
                 color=node_heat,
-                colorscale="YlOrRd",
+                colorscale=HEAT_COLORSCALE,
                 showscale=True,
-                colorbar=dict(title="热度", thickness=12, len=0.65, x=1.0),
+                colorbar=dict(title=dict(text="热度", font=dict(color=TEXT_COLOR)), thickness=12, len=0.65, x=1.0),
                 line=dict(color="white", width=1.5),
             ),
             customdata=customdata,
@@ -255,7 +275,7 @@ def build_heat_bar_figure(heat_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | No
             orientation="h",
             marker=dict(
                 color=data["total_weight"],
-                colorscale="YlOrRd",
+                colorscale=HEAT_COLORSCALE,
                 showscale=False,
                 line=dict(color="rgba(0,0,0,0.15)", width=0.5),
             ),
@@ -280,7 +300,7 @@ def build_heat_bar_figure(heat_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | No
         bargap=0.3,
         margin=dict(l=10, r=70, t=60, b=40),
     )
-    fig.update_xaxes(title_text="总热度（流入 + 流出流量）", gridcolor="#eeeeee")
+    fig.update_xaxes(title_text="总热度（流入 + 流出流量）", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
     fig.update_yaxes(title_text="", automargin=True)
     return fig
 
@@ -300,7 +320,7 @@ def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go
             orientation="h",
             marker=dict(
                 color=data["centrality"],
-                colorscale="Blues",
+                colorscale=DEGREE_COLORSCALE,
                 showscale=False,
                 line=dict(color="rgba(0,0,0,0.15)", width=0.5),
             ),
@@ -324,7 +344,7 @@ def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go
         bargap=0.3,
         margin=dict(l=10, r=90, t=60, b=40),
     )
-    fig.update_xaxes(title_text="度中心性", gridcolor="#eeeeee")
+    fig.update_xaxes(title_text="度中心性", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
     fig.update_yaxes(title_text="", automargin=True)
     return fig
 
@@ -341,7 +361,7 @@ def build_betweenness_bar_figure(bet_df, top_n: int = DEFAULT_TOP_N) -> go.Figur
             orientation="h",
             marker=dict(
                 color=data["betweenness"],
-                colorscale="Purples",
+                colorscale=BETWEENNESS_COLORSCALE,
                 showscale=False,
                 line=dict(color="rgba(0,0,0,0.15)", width=0.5),
             ),
@@ -360,7 +380,7 @@ def build_betweenness_bar_figure(bet_df, top_n: int = DEFAULT_TOP_N) -> go.Figur
     height = max(420, 26 * len(data) + 120)
     _apply_base_layout(fig, f"节点中介中心性排名 TOP {len(data)}", height)
     fig.update_layout(bargap=0.3, margin=dict(l=10, r=90, t=60, b=40))
-    fig.update_xaxes(title_text="中介中心性", gridcolor="#eeeeee")
+    fig.update_xaxes(title_text="中介中心性", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
     fig.update_yaxes(title_text="", automargin=True)
     return fig
 

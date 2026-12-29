@@ -81,3 +81,19 @@ DEFAULT_TOP_N = 20
 NETWORK_LAYOUT_SEED = 42
 # 图表统一中文字体（优先使用系统自带中文字体）
 CHINESE_FONT_FAMILY = "Microsoft YaHei, SimHei, PingFang SC, WenQuanYi Micro Hei, Arial, sans-serif"
+
+# ---------------------------------------------------------------------------
+# 页面与图表统一配色（深海青 + 暖珊瑚，营造“文旅地图”视觉风格）
+# ---------------------------------------------------------------------------
+PRIMARY_COLOR = "#0f4c5c"     # 主色：深海青
+PRIMARY_LIGHT = "#1d7a8c"     # 辅助青色
+ACCENT_COLOR = "#f26b4e"      # 强调色：暖珊瑚
+TEXT_COLOR = "#334856"        # 图表正文颜色
+GRID_COLOR = "#e8eff3"        # 图表网格线颜色
+
+# 热度图配色（暖色系：浅杏 → 珊瑚橙）
+HEAT_COLORSCALE = [[0.0, "#fde9dc"], [0.5, "#f6a172"], [1.0, "#e85d3f"]]
+# 度中心性配色（青色系）
+DEGREE_COLORSCALE = [[0.0, "#dff1f4"], [0.5, "#6cb7c5"], [1.0, "#0f6b7d"]]
+# 中介中心性配色（紫色系）
+BETWEENNESS_COLORSCALE = [[0.0, "#ece6f8"], [0.5, "#a58cd6"], [1.0, "#5c4697"]]

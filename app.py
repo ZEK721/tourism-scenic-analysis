@@ -5,6 +5,7 @@ Streamlit 主程序入口
     streamlit run app.py
 """
 
+import html
 import sys
 from pathlib import Path
 
@@ -51,13 +52,240 @@ except Exception as _import_err:
     st.stop()
 
 # ---------------------------------------------------------------------------
-# 页面基础配置
+# 页面视觉主题（深海青 + 暖珊瑚，纯 CSS 美化，无需额外依赖）
 # ---------------------------------------------------------------------------
+APP_CSS = """
+:root {
+    --primary: #0f4c5c;
+    --primary-light: #1d7a8c;
+    --accent: #f26b4e;
+    --ink: #223846;
+    --muted: #617886;
+    --line: #e4edf2;
+}
+[data-testid="stAppViewContainer"] {
+    background: linear-gradient(180deg, #f5f9fb 0%, #fcf9f5 100%);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "SimHei", sans-serif;
+}
+[data-testid="stHeader"] { background: transparent; }
+.block-container { max-width: 1420px; padding-top: 1.2rem; padding-bottom: 3rem; }
+
+/* 顶部横幅 */
+.hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 20px;
+    padding: 28px 34px;
+    margin-bottom: 18px;
+    background: linear-gradient(120deg, #0d3d4c 0%, #176f80 58%, #e8865a 145%);
+    box-shadow: 0 12px 30px rgba(15, 76, 92, 0.18);
+    color: #ffffff;
+}
+.hero::before {
+    content: "";
+    position: absolute;
+    width: 260px; height: 260px;
+    right: -60px; top: -110px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.10);
+}
+.hero::after {
+    content: "";
+    position: absolute;
+    width: 150px; height: 150px;
+    right: 150px; bottom: -100px;
+    border-radius: 50%;
+    border: 28px solid rgba(255, 255, 255, 0.07);
+}
+.hero-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    margin-bottom: 10px;
+}
+.hero-title {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+}
+.hero-sub {
+    margin-top: 8px;
+    font-size: 0.94rem;
+    opacity: 0.92;
+    max-width: 880px;
+    line-height: 1.6;
+}
+.hero-chips { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
+.hero-chips span {
+    font-size: 0.82rem;
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* 当前筛选状态条 */
+.filter-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 10px 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 3px 12px rgba(15, 76, 92, 0.05);
+    font-size: 0.9rem;
+}
+.filter-label {
+    font-weight: 700;
+    color: var(--primary);
+    background: #e8f3f5;
+    border-radius: 8px;
+    padding: 3px 10px;
+}
+.filter-item { color: var(--muted); }
+.filter-item b { color: var(--ink); font-weight: 600; }
+
+/* 侧边栏：深海青背景 + 浅色文字 */
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #124c5c 0%, #0d2f3c 100%);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+    color: #d8eaef !important;
+}
+section[data-testid="stSidebar"] hr { border-color: rgba(255, 255, 255, 0.18); }
+section[data-testid="stSidebar"] [data-baseweb="select"] > div {
+    background-color: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+}
+section[data-testid="stSidebar"] [data-baseweb="select"] input { color: #ffffff !important; }
+section[data-testid="stSidebar"] [data-baseweb="select"] svg { fill: #d8eaef; }
+section[data-testid="stSidebar"] [data-baseweb="tag"] {
+    background-color: rgba(242, 107, 78, 0.30);
+    border-color: rgba(242, 107, 78, 0.65);
+}
+section[data-testid="stSidebar"] [data-baseweb="tag"] span,
+section[data-testid="stSidebar"] [data-baseweb="tag"] svg { color: #ffffff; fill: #ffffff; }
+section[data-testid="stSidebar"] [data-testid="stAlert"] {
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #eaf6f8;
+}
+.side-title { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; }
+.side-icon {
+    width: 40px; height: 40px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(242, 107, 78, 0.25);
+    border: 1px solid rgba(242, 107, 78, 0.5);
+    font-size: 1.25rem;
+}
+.side-main { font-size: 1.2rem; font-weight: 700; color: #ffffff; }
+.side-sub { font-size: 0.68rem; letter-spacing: 0.18em; color: rgba(255, 255, 255, 0.55); }
+
+/* 标题与说明文字 */
+h1, h2, h3, h4 { color: var(--primary); }
+[data-testid="stSubheader"] { color: var(--primary) !important; font-weight: 700 !important; }
+[data-testid="stCaptionContainer"] { color: var(--muted) !important; line-height: 1.6; }
+
+/* 标签页：卡片式导航 */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 8px;
+    background: #ffffff;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 4px 18px rgba(15, 76, 92, 0.06);
+    margin-bottom: 12px;
+}
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    border-radius: 11px;
+    padding: 10px 18px;
+    color: #57707e;
+    font-weight: 600;
+    font-size: 0.95rem;
+    transition: all 0.2s ease;
+}
+[data-testid="stTabs"] [data-baseweb="tab"]:hover { background: #eef6f8; color: var(--primary); }
+[data-testid="stTabs"] [aria-selected="true"] {
+    background: linear-gradient(135deg, #0f4c5c, #1d7a8c) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(15, 76, 92, 0.22);
+}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
+
+/* 指标卡 */
+[data-testid="stMetric"] {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 14px;
+    padding: 16px 18px;
+    box-shadow: 0 4px 16px rgba(15, 76, 92, 0.05);
+}
+[data-testid="stMetricLabel"] { color: #5c7381 !important; font-size: 0.9rem !important; }
+[data-testid="stMetricValue"] { color: var(--primary) !important; font-size: 1.7rem !important; font-weight: 700 !important; }
+
+/* 图表与表格容器 */
+[data-testid="stPlotlyChart"], [data-testid="stDataFrame"] {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 4px 18px rgba(15, 76, 92, 0.05);
+}
+[data-testid="stVerticalBlockBorderWrapper"] {
+    border-color: var(--line) !important;
+    border-radius: 14px !important;
+    background: #ffffff;
+}
+[data-testid="stAlert"] { border-radius: 12px !important; border-left-width: 4px !important; }
+[data-testid="stRadio"] [role="radiogroup"] { gap: 12px; }
+
+/* 下载按钮 */
+[data-testid="stDownloadButton"] button, [data-testid="stBaseButton-primary"] {
+    background: linear-gradient(135deg, #f26b4e, #e85d3f) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    box-shadow: 0 4px 12px rgba(242, 107, 78, 0.25);
+}
+
+/* 页脚 */
+.app-footer {
+    margin-top: 28px;
+    padding: 16px 20px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.7;
+}
+.app-footer b { color: var(--primary); }
+"""
+
 st.set_page_config(
     page_title="游客流动网络分析平台",
     page_icon="🧭",
     layout="wide",
 )
+
+# 注入自定义样式
+st.markdown(f"<style>{APP_CSS}</style>", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
 # 带缓存的数据读取函数（避免每次交互都重新读取 CSV）
@@ -121,10 +349,25 @@ def centrality_table(centrality_df: pd.DataFrame, limit: int = 200) -> pd.DataFr
 # ---------------------------------------------------------------------------
 # 页面标题与数据加载
 # ---------------------------------------------------------------------------
-st.title("🧭 游客流动网络分析平台")
-st.caption(
-    "基于北大游客流动网络数据集（China tourist mobility networks），"
-    "分析同城景点之间的游客转移关系、景点热度与节点中心性。"
+st.markdown(
+    """
+    <div class="hero">
+      <div class="hero-badge">🧭 CHINA TOURIST MOBILITY NETWORK</div>
+      <div class="hero-title">游客流动网络分析平台</div>
+      <div class="hero-sub">
+        基于北大游客流动网络数据集，探索同城景点之间的游客转移关系、热度格局与枢纽节点，
+        并自动生成可参考的旅行路线。
+      </div>
+      <div class="hero-chips">
+        <span>🗺️ 360 座城市</span>
+        <span>📍 20,487 个景点</span>
+        <span>🔥 景点热度</span>
+        <span>📐 中心性分析</span>
+        <span>🧳 智能行程</span>
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 try:
@@ -137,7 +380,18 @@ except DataLoadError as exc:
 # 侧边栏筛选组件
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.header("筛选条件")
+    st.markdown(
+        """
+        <div class="side-title">
+          <div class="side-icon">🎛️</div>
+          <div>
+            <div class="side-main">分析筛选</div>
+            <div class="side-sub">FILTER PANEL</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     selected_cities = st.multiselect(
         "城市（可多选）",
@@ -191,9 +445,17 @@ if notice:
     st.info(notice)
 
 city_text = "、".join(selected_cities) if selected_cities else "全部城市"
+season_text = html.escape(str(SEASON_LABELS.get(season, season)))
+partner_text = html.escape(str(PARTNER_LABELS.get(partner_type, partner_type)))
+city_display = html.escape(city_text if len(city_text) <= 40 else city_text[:40] + "…")
 st.markdown(
-    f"**当前筛选：** 城市：{city_text} ｜ 季节：{SEASON_LABELS.get(season, season)} ｜ "
-    f"同行类型：{PARTNER_LABELS.get(partner_type, partner_type)}"
+    f'<div class="filter-bar">'
+    f'<span class="filter-label">当前筛选</span>'
+    f'<span class="filter-item">🏙️ 城市：<b>{city_display}</b></span>'
+    f'<span class="filter-item">🍃 季节：<b>{season_text}</b></span>'
+    f'<span class="filter-item">👥 同行类型：<b>{partner_text}</b></span>'
+    f'</div>',
+    unsafe_allow_html=True,
 )
 
 # 预先计算分析结果（各 Tab 共用，避免重复计算）
@@ -258,12 +520,14 @@ with tab_network:
             "请放宽城市、季节或同行类型筛选条件。"
         )
     else:
-        c1, c2, c3 = st.columns(3)
-        min_weight = int(df["weight"].min()) if not df.empty else 1
-        max_weight = int(df["weight"].max()) if not df.empty else 1
-        weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1, help="过滤掉权重小于该值的流动边，减少弱连接噪声。")
-        top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10, help="只保留权重最高的前 N 条边，避免网络图过于拥挤。")
-        top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5, help="只展示热度最高的前 N 个景点节点，提高可读性。")
+        with st.container(border=True):
+            st.caption("🎛️ 网络显示设置")
+            c1, c2, c3 = st.columns(3)
+            min_weight = int(df["weight"].min()) if not df.empty else 1
+            max_weight = int(df["weight"].max()) if not df.empty else 1
+            weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1, help="过滤掉权重小于该值的流动边，减少弱连接噪声。")
+            top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10, help="只保留权重最高的前 N 条边，避免网络图过于拥挤。")
+            top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5, help="只展示热度最高的前 N 个景点节点，提高可读性。")
 
         filtered_network_df = df[df["weight"] >= weight_threshold].copy()
         if not filtered_network_df.empty:
@@ -377,28 +641,30 @@ with tab_itinerary:
         "不包含地理位置、开放时间、门票信息。"
     )
 
-    day_option = st.radio(
-        "选择行程天数",
-        options=["one_day", "two_day"],
-        format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
-        horizontal=True,
-        help="一日游适合快速打卡核心景点；两日游会在更大范围内串联高价值景点。",
-    )
-    st.caption("说明：系统会综合景点热度与中介中心性选点，并沿历史高流量路径安排顺序。")
-    days = 1 if day_option == "one_day" else 2
+    with st.container(border=True):
+        st.caption("🧳 行程设置")
+        day_option = st.radio(
+            "选择行程天数",
+            options=["one_day", "two_day"],
+            format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
+            horizontal=True,
+            help="一日游适合快速打卡核心景点；两日游会在更大范围内串联高价值景点。",
+        )
+        st.caption("说明：系统会综合景点热度与中介中心性选点，并沿历史高流量路径安排顺序。")
+        days = 1 if day_option == "one_day" else 2
 
-    # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
-    itinerary_df = df
-    itinerary_city = None
-    if len(selected_cities) == 0:
-        st.warning("请先在左侧侧边栏选择 1 个城市，再生成出行计划（本数据集仅包含同城景点流动）。")
-        itinerary_df = df.iloc[0:0].copy()
-    elif len(selected_cities) > 1:
-        itinerary_city = st.selectbox("选择要生成行程的城市（从已勾选城市中选择）", options=selected_cities, index=0)
-        itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
-    else:
-        itinerary_city = selected_cities[0]
-        itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
+        # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
+        itinerary_df = df
+        itinerary_city = None
+        if len(selected_cities) == 0:
+            st.warning("请先在左侧侧边栏选择 1 个城市，再生成出行计划（本数据集仅包含同城景点流动）。")
+            itinerary_df = df.iloc[0:0].copy()
+        elif len(selected_cities) > 1:
+            itinerary_city = st.selectbox("选择要生成行程的城市（从已勾选城市中选择）", options=selected_cities, index=0)
+            itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
+        else:
+            itinerary_city = selected_cities[0]
+            itinerary_df = df[df["city"].astype(str) == str(itinerary_city)].copy()
 
     # 基本可行性检查
     valid_spot_count_it = (
@@ -496,9 +762,14 @@ with tab_itinerary:
 # ---------------------------------------------------------------------------
 # 页脚
 # ---------------------------------------------------------------------------
-st.divider()
-st.caption(
-    "数据来源：Zheng, Y., Wang, J., Zhang, Y. et al. "
-    "A dataset of tourist mobility networks across China derived from online travel blogs. "
-    "Sci Data 13, 443 (2026). 数据托管于 Figshare，CC BY 4.0 协议。"
+st.markdown(
+    """
+    <div class="app-footer">
+      <b>数据来源：</b>Zheng, Y., Wang, J., Zhang, Y. et al.
+      A dataset of tourist mobility networks across China derived from online travel blogs.
+      Sci Data 13, 443 (2026). 数据托管于 Figshare，CC BY 4.0 协议。<br>
+      <b>使用提示：</b>平台仅基于历史游客流动网络进行分析，行程推荐不含地理位置、开放时间与门票信息。
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
