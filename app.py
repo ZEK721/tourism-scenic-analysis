@@ -549,6 +549,8 @@ with tab_network:
         c1, c2, c3 = st.columns(3)
         min_weight = int(df["weight"].min()) if not df.empty else 1
         max_weight = int(df["weight"].max()) if not df.empty else 1
+        # Streamlit 滑块要求 max_value > min_value；当筛选后所有边权重相同时需留出区间
+        max_weight = max(min_weight + 1, max_weight)
         weight_threshold = c1.slider("最小流动权重", min_value=min_weight, max_value=max_weight, value=min_weight, step=1, help="过滤掉权重小于该值的流动边，减少弱连接噪声。")
         top_edges = c2.slider("最多显示边数（按权重）", min_value=20, max_value=500, value=200, step=10, help="只保留权重最高的前 N 条边，避免网络图过于拥挤。")
         top_nodes = c3.slider("最多显示节点数（按热度）", min_value=10, max_value=80, value=DEFAULT_NETWORK_NODES, step=5, help="只展示热度最高的前 N 个景点节点，提高可读性。")
