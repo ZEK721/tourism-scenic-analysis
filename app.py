@@ -5,6 +5,7 @@ Streamlit 主程序入口
     streamlit run app.py
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -362,6 +363,55 @@ def cached_flow_data(cities: tuple[str, ...], season: str, partner_type: str) ->
     return load_flow_data(list(cities), season, partner_type)
 
 
+@st.cache_data(show_spinner=False)
+def cached_spot_coords() -> dict[tuple[str, str], tuple[float, float]]:
+    """加载原始节点表中的景点经纬度（GCJ-02），用于行程距离估算（仅展示层使用）。"""
+    nodes_path = PROJECT_ROOT / "data" / "raw_data" / "01_Full Network" / "Nodes_Full_Network.csv"
+    if not nodes_path.exists():
+        return {}
+    nodes = pd.read_csv(nodes_path, usecols=["Name_ZH", "City_ZH", "Latitude_GCJ02", "Longitude_GCJ02"])
+    nodes = nodes.dropna(subset=["Name_ZH", "City_ZH", "Latitude_GCJ02", "Longitude_GCJ02"])
+    # 同城同名景点取首条坐标（展示层估算用）
+    nodes = nodes.drop_duplicates(subset=["City_ZH", "Name_ZH"], keep="first")
+    coords: dict[tuple[str, str], tuple[float, float]] = {}
+    for row in nodes.itertuples(index=False):
+        coords[(str(row.City_ZH), str(row.Name_ZH))] = (float(row.Latitude_GCJ02), float(row.Longitude_GCJ02))
+    return coords
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """使用经纬度计算两点直线距离（公里），仅用于展示估算。"""
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlambda / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def estimate_leg(city: str, spot_a: str, spot_b: str, coords: dict[tuple[str, str], tuple[float, float]]) -> dict:
+    """估算相邻景点之间的直线距离与通行时间（展示层）。"""
+    a = coords.get((str(city), str(spot_a)))
+    b = coords.get((str(city), str(spot_b)))
+    if not a or not b:
+        return {"distance_km": None, "minutes": None, "mode": "未知", "text": f"{spot_a} → {spot_b}：暂无坐标，无法估算距离与时间"}
+    dist = haversine_km(a[0], a[1], b[0], b[1])
+    if dist <= 1.5:
+        mode = "步行"
+        speed = 4.5
+    else:
+        mode = "市区通行"
+        speed = 12.0
+    minutes = int(round(dist / speed * 60))
+    minutes = max(1, minutes)
+    return {
+        "distance_km": round(dist, 1),
+        "minutes": minutes,
+        "mode": mode,
+        "text": f"{spot_a} → {spot_b}：直线约 {dist:.1f} km，{mode}约 {minutes} 分钟",
+    }
+
+
 # ---------------------------------------------------------------------------
 # 表格展示辅助函数
 # ---------------------------------------------------------------------------
@@ -402,7 +452,7 @@ def centrality_table(centrality_df: pd.DataFrame, limit: int = 200) -> pd.DataFr
         "spot": "景点",
         "city": "城市",
         "degree": "度数（入度+出度）",
-        "centrality": "度中心性",
+        "centrality": "枢纽程度",
     })
 
 
@@ -422,15 +472,48 @@ except DataLoadError as exc:
     st.stop()
 
 # ---------------------------------------------------------------------------
+# 一键体验状态与页签索引（用 session_state 保存，避免复制渲染逻辑）
+# ---------------------------------------------------------------------------
+TAB_LABELS = [
+    "📋 数据概览",
+    "🕸️ 游客流动网络图",
+    "🔥 景点热度排名",
+    "📐 节点中心性分析",
+    "🧳 自动出行计划",
+]
+ITINERARY_TAB_INDEX = 4
+TABS_WIDGET_KEY = "main_tabs"
+
+# 三项筛选值、页签索引、行程天数均在 session_state 中初始化
+for _key, _default in [
+    ("filter_cities", []),
+    ("filter_season", ALL_VALUE),
+    ("filter_partner_type", ALL_VALUE),
+    ("active_tab_index", 0),
+    ("itinerary_day_option", "one_day"),
+]:
+    if _key not in st.session_state:
+        st.session_state[_key] = _default
+
+# ---------------------------------------------------------------------------
 # 侧边栏筛选组件
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.header("筛选条件")
+    if st.button("一键体验：成都一日游", key="demo_chengdu_day", use_container_width=True):
+        st.session_state["filter_cities"] = ["成都市"]
+        st.session_state["filter_season"] = ALL_VALUE
+        st.session_state["filter_partner_type"] = ALL_VALUE
+        st.session_state["active_tab_index"] = ITINERARY_TAB_INDEX
+        st.session_state[TABS_WIDGET_KEY] = TAB_LABELS[ITINERARY_TAB_INDEX]
+        st.session_state["itinerary_day_option"] = "one_day"
+        st.rerun()
+    st.caption("示例数据为 2011—2021 年历史偏好，仅用于快速了解功能。")
 
     selected_cities = st.multiselect(
         "城市（可多选）",
         options=city_options,
-        default=[],
+        key="filter_cities",
         help="不选择表示全部城市；支持输入关键词搜索。",
     )
     st.caption("说明：城市筛选决定分析范围；行程生成功能建议选择 1 个城市。")
@@ -439,7 +522,7 @@ with st.sidebar:
     season = st.selectbox(
         "季节",
         options=SEASON_OPTIONS,
-        index=0,
+        key="filter_season",
         format_func=lambda value: f"{value}（{SEASON_LABELS.get(value, value)}）",
         help="按出发季节筛选游客流动数据；all 表示使用完整网络数据。",
     )
@@ -448,7 +531,7 @@ with st.sidebar:
     partner_type = st.selectbox(
         "同行类型",
         options=PARTNER_OPTIONS,
-        index=0,
+        key="filter_partner_type",
         format_func=lambda value: f"{value}（{PARTNER_LABELS.get(value, value)}）",
         help="按同行人群筛选；all 表示使用完整网络数据。",
     )
@@ -491,13 +574,17 @@ centrality_df = compute_degree_centrality(df)
 # ---------------------------------------------------------------------------
 # Tab 布局
 # ---------------------------------------------------------------------------
-tab_overview, tab_network, tab_heat, tab_centrality, tab_itinerary = st.tabs([
-    "📋 数据概览",
-    "🕸️ 游客流动网络图",
-    "🔥 景点热度排名",
-    "📐 节点中心性分析",
-    "🧳 自动出行计划",
-])
+_tab_idx = int(st.session_state.get("active_tab_index", 0))
+_tab_idx = max(0, min(_tab_idx, len(TAB_LABELS) - 1))
+tab_overview, tab_network, tab_heat, tab_centrality, tab_itinerary = st.tabs(
+    TAB_LABELS,
+    default=TAB_LABELS[_tab_idx],
+    key=TABS_WIDGET_KEY,
+)
+# 用户手动切换页签后同步索引
+_active_label = st.session_state.get(TABS_WIDGET_KEY)
+if _active_label in TAB_LABELS:
+    st.session_state["active_tab_index"] = TAB_LABELS.index(_active_label)
 
 # ============================ Tab1：数据概览 ============================
 with tab_overview:
@@ -601,22 +688,23 @@ with tab_heat:
 
 # ======================== Tab4：节点中心性分析 =========================
 with tab_centrality:
-    st.subheader("节点中心性分析")
+    st.subheader("节点中心性分析（枢纽程度 / 中转作用）")
     st.caption(
-        "基于 networkx 构建有向图：度中心性反映连接广度，中介中心性反映“桥梁/中转”作用。"
-        "行程推荐会同时参考热度与中介中心性。"
+        "基于 networkx 构建有向图：枢纽程度反映连接广度，中转作用反映“桥梁/中转”作用。"
+        "行程推荐会同时参考热度与中转作用。"
     )
 
     metric_type = st.radio("选择中心性指标", options=["degree", "betweenness"], horizontal=True,
-                           format_func=lambda x: "度中心性（连接广度）" if x == "degree" else "中介中心性（桥梁枢纽）",
-                           help="度中心性看连接数量；中介中心性看是否处于游客流动路径的关键中转位置。")
-    st.caption("说明：度中心性高=连接景点多；中介中心性高=更像“必经枢纽”。")
+                           format_func=lambda x: "枢纽程度（连接广度）" if x == "degree" else "中转作用（桥梁枢纽）",
+                           help="枢纽程度看连接数量；中转作用看是否处于游客流动路径的关键中转位置。")
+    st.caption("说明：枢纽程度高=连接景点多；中转作用高=更像“必经枢纽”。")
 
     if metric_type == "degree":
         if centrality_df.empty:
             st.warning("当前筛选条件下没有可计算中心性的节点，请调整筛选条件。")
         else:
-            st.markdown("#### 度中心性排名表")
+            st.markdown("#### 枢纽程度排名表")
+            st.caption("枢纽程度：和这个景点直接相连的其他景点有多少个。")
             st.caption(f"共 {len(centrality_df):,} 个节点，最多展示前 200 条。")
             st.dataframe(
                 centrality_table(centrality_df),
@@ -626,7 +714,7 @@ with tab_centrality:
                 column_config={
                     "排名": st.column_config.NumberColumn(width="small"),
                     "度数（入度+出度）": st.column_config.NumberColumn(format="%d"),
-                    "度中心性": st.column_config.NumberColumn(format="%.4f"),
+                    "枢纽程度": st.column_config.NumberColumn(format="%.4f"),
                 },
             )
             centrality_fig = build_centrality_bar_figure(centrality_df, top_n=DEFAULT_TOP_N)
@@ -635,11 +723,12 @@ with tab_centrality:
     else:
         bet_df = compute_betweenness_centrality(df)
         if bet_df.empty:
-            st.warning("当前筛选条件下没有可计算中介中心性的节点，请调整筛选条件。")
+            st.warning("当前筛选条件下没有可计算中转作用的节点，请调整筛选条件。")
         else:
-            st.markdown("#### 中介中心性排名表")
+            st.markdown("#### 中转作用排名表")
+            st.caption("中转作用：很多游客的行程要经过这个景点去别的地方，相当于中转站。")
             st.caption(f"共 {len(bet_df):,} 个节点，最多展示前 200 条。")
-            bet_show = bet_df.head(200).rename(columns={"rank": "排名", "spot": "景点", "city": "城市", "betweenness": "中介中心性"})
+            bet_show = bet_df.head(200).rename(columns={"rank": "排名", "spot": "景点", "city": "城市", "betweenness": "中转作用"})
             st.dataframe(
                 bet_show,
                 width="stretch",
@@ -647,7 +736,7 @@ with tab_centrality:
                 height=420,
                 column_config={
                     "排名": st.column_config.NumberColumn(width="small"),
-                    "中介中心性": st.column_config.NumberColumn(format="%.4f"),
+                    "中转作用": st.column_config.NumberColumn(format="%.4f"),
                 },
             )
             bet_fig = build_betweenness_bar_figure(bet_df, top_n=DEFAULT_TOP_N)
@@ -659,7 +748,7 @@ with tab_centrality:
 with tab_itinerary:
     st.subheader("自动出行计划")
     st.caption(
-        "基于当前筛选后的游客流动子网络，综合景点热度与中介中心性挑选高价值节点，"
+        "基于当前筛选后的游客流动子网络，综合景点热度与中转作用挑选高价值节点，"
         "并沿历史流动边（优先高流量路径）拼接游览顺序。"
     )
     st.info(
@@ -671,11 +760,12 @@ with tab_itinerary:
     day_option = st.radio(
         "选择行程天数",
         options=["one_day", "two_day"],
+        key="itinerary_day_option",
         format_func=lambda x: "一日游（最多 4 个景点）" if x == "one_day" else "两日游（最多 6 个景点）",
         horizontal=True,
         help="一日游适合快速打卡核心景点；两日游会在更大范围内串联高价值景点。",
     )
-    st.caption("说明：系统会综合景点热度与中介中心性选点，并沿历史高流量路径安排顺序。")
+    st.caption("说明：系统会综合景点热度与中转作用选点，并沿历史高流量路径安排顺序。")
     days = 1 if day_option == "one_day" else 2
 
     # 行程按单城市生成更合理（原始流动边为同城），避免跨城混合导致跳转
@@ -716,6 +806,8 @@ with tab_itinerary:
         else:
             spots_plan = plan["spots"].copy()
             summary = plan.get("summary", {})
+            coords = cached_spot_coords()
+            st.caption("距离为直线距离，时间为按均速估算，未接入实时路况与开放时间。")
             c1, c2, c3 = st.columns(3)
             c1.metric("行程景点数", f"{summary.get('spot_count', len(spots_plan))}", help="本次行程包含的景点总数。")
             c2.metric("覆盖天数", f"{days} 天", help="一日游/两日游的行程天数。")
@@ -729,13 +821,20 @@ with tab_itinerary:
                 route_text = " → ".join(day_df["spot"].astype(str).tolist())
                 st.success(f"游览顺序：{route_text}")
 
+                # 相邻景点间的直线距离与通行时间（展示层估算）
+                spot_names = day_df["spot"].astype(str).tolist()
+                spot_city = str(day_df["city"].iloc[0]) if not day_df.empty else str(itinerary_city or "")
+                for i in range(len(spot_names) - 1):
+                    leg = estimate_leg(spot_city, spot_names[i], spot_names[i + 1], coords)
+                    st.caption(f"↳ {leg['text']}")
+
                 show_df = day_df[["order", "spot", "city", "reason", "heat", "betweenness"]].rename(columns={
                     "order": "游览顺序",
                     "spot": "景点",
                     "city": "城市",
                     "reason": "推荐理由",
                     "heat": "景点热度",
-                    "betweenness": "中介中心性",
+                    "betweenness": "中转作用",
                 })
                 st.dataframe(
                     show_df,
@@ -744,13 +843,13 @@ with tab_itinerary:
                     column_config={
                         "游览顺序": st.column_config.NumberColumn(width="small"),
                         "景点热度": st.column_config.NumberColumn(format="%d"),
-                        "中介中心性": st.column_config.NumberColumn(format="%.4f"),
+                        "中转作用": st.column_config.NumberColumn(format="%.4f"),
                     },
                 )
 
             st.caption(
                 "推荐理由说明：“高热度”表示该景点在当前筛选网络中的流入/流出总量位居前列；"
-                "“网络枢纽”表示该景点中介中心性较高，在游客流动路径中承担连接作用。"
+                "“网络枢纽”表示该景点中转作用较高，在游客流动路径中承担连接作用。"
             )
 
             # 路线可视化
@@ -763,8 +862,26 @@ with tab_itinerary:
                 st.plotly_chart(route_fig, width="stretch")
                 st.caption("金色高亮为推荐路线及顺序，深青色为同城背景网络节点。")
 
-            # 导出行程 CSV
-            export_df = spots_plan.rename(columns={
+            # 导出行程 CSV（含相邻景点直线距离与估算通行时间）
+            coords_export = cached_spot_coords()
+            export_rows = []
+            for day_no in sorted(spots_plan["day"].unique()):
+                day_df = spots_plan[spots_plan["day"] == day_no].copy().reset_index(drop=True)
+                for idx, row in day_df.iterrows():
+                    rec = row.to_dict()
+                    if idx == 0:
+                        rec["distance_km"] = ""
+                        rec["travel_minutes"] = ""
+                        rec["travel_note"] = "起点"
+                    else:
+                        prev = day_df.iloc[idx - 1]
+                        leg = estimate_leg(str(row.get("city", "")), str(prev["spot"]), str(row["spot"]), coords_export)
+                        rec["distance_km"] = "" if leg["distance_km"] is None else leg["distance_km"]
+                        rec["travel_minutes"] = "" if leg["minutes"] is None else leg["minutes"]
+                        rec["travel_note"] = leg["text"]
+                    export_rows.append(rec)
+            export_source = pd.DataFrame(export_rows)
+            export_df = export_source.rename(columns={
                 "day": "天数",
                 "order": "游览顺序",
                 "spot": "景点",
@@ -773,6 +890,9 @@ with tab_itinerary:
                 "heat": "景点热度",
                 "betweenness": "中介中心性",
                 "from_prev_weight": "与上一站流动权重",
+                "distance_km": "直线距离 km",
+                "travel_minutes": "估算分钟",
+                "travel_note": "距离/时间说明",
             })
             csv_bytes = export_df.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig")
             file_city = str(itinerary_city or "全部城市")

@@ -4,7 +4,7 @@
 使用 plotly 绘制：
 1. 交互式游客流动网络图（悬浮节点 / 连线中点显示权重）；
 2. 景点热度横向柱状图；
-3. 节点度中心性横向柱状图。
+3. 节点枢纽程度横向柱状图。
 
 所有图表统一配置中文字体与简洁白色风格，保证中文正常显示。
 """
@@ -327,7 +327,7 @@ def build_heat_bar_figure(heat_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | No
 
 
 def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | None:
-    """绘制节点度中心性排名横向柱状图（展示中心性前 top_n 的景点）。"""
+    """绘制节点枢纽程度排名横向柱状图（展示枢纽程度前 top_n 的景点）。"""
     if centrality_df is None or centrality_df.empty:
         return None
 
@@ -353,7 +353,7 @@ def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go
             hovertemplate=(
                 "景点：%{y}<br>"
                 "城市：%{customdata[0]}<br>"
-                "度中心性：%{x:.4f}<br>"
+                "枢纽程度：%{x:.4f}<br>"
                 "度数（入度+出度）：%{customdata[1]}"
                 "<extra></extra>"
             ),
@@ -361,18 +361,18 @@ def build_centrality_bar_figure(centrality_df, top_n: int = DEFAULT_TOP_N) -> go
     )
 
     height = max(420, 26 * len(data) + 120)
-    _apply_base_layout(fig, f"节点度中心性排名 TOP {len(data)}", height)
+    _apply_base_layout(fig, f"节点枢纽程度排名 TOP {len(data)}", height)
     fig.update_layout(
         bargap=0.3,
         margin=dict(l=10, r=90, t=60, b=40),
     )
-    fig.update_xaxes(title_text="度中心性", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
+    fig.update_xaxes(title_text="枢纽程度", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
     fig.update_yaxes(title_text="", automargin=True)
     return fig
 
 
 def build_betweenness_bar_figure(bet_df, top_n: int = DEFAULT_TOP_N) -> go.Figure | None:
-    """绘制节点中介中心性排名横向柱状图。"""
+    """绘制节点中转作用排名横向柱状图。"""
     if bet_df is None or bet_df.empty:
         return None
     data = bet_df.nlargest(top_n, "betweenness").sort_values("betweenness")
@@ -395,15 +395,15 @@ def build_betweenness_bar_figure(bet_df, top_n: int = DEFAULT_TOP_N) -> go.Figur
             hovertemplate=(
                 "景点：%{y}<br>"
                 "城市：%{customdata[0]}<br>"
-                "中介中心性：%{x:.4f}"
+                "中转作用：%{x:.4f}"
                 "<extra></extra>"
             ),
         )
     )
     height = max(420, 26 * len(data) + 120)
-    _apply_base_layout(fig, f"节点中介中心性排名 TOP {len(data)}", height)
+    _apply_base_layout(fig, f"节点中转作用排名 TOP {len(data)}", height)
     fig.update_layout(bargap=0.3, margin=dict(l=10, r=90, t=60, b=40))
-    fig.update_xaxes(title_text="中介中心性", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
+    fig.update_xaxes(title_text="中转作用", gridcolor=GRID_COLOR, title=dict(font=dict(color=TEXT_COLOR)))
     fig.update_yaxes(title_text="", automargin=True)
     return fig
 
